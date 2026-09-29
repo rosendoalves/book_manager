@@ -1,5 +1,10 @@
 # Changelog
 
+## [Ejercicio 6]
+- Se implementa una interfaz interactiva de consola con menus CRUD para las ocho entidades.
+- Se agregan formularios para crear y modificar registros, incluyendo la seleccion de relaciones entre libros, editoriales, generos, precios y monedas.
+- Se gestionan Stock por libro y CotizacionDolar por tipo y fecha.
+
 ## [Ejercicio 5]
 - Se reemplazan los libros ficticios por productos, ISBN, editoriales, categorias y precios observados en [Cuspide](https://cuspide.com/100-mas-vendidos) el 2026-09-28.
 - Se cargan los precios ARS y las equivalencias U$s publicadas por Cuspide; el stock 1/0 representa disponibilidad visible, no unidades exactas.
