@@ -1,5 +1,11 @@
 # Changelog
 
+## [Ejercicio 5]
+- Se reemplazan los libros ficticios por productos, ISBN, editoriales, categorias y precios observados en [Cuspide](https://cuspide.com/100-mas-vendidos) el 2026-09-28.
+- Se cargan los precios ARS y las equivalencias U$s publicadas por Cuspide; el stock 1/0 representa disponibilidad visible, no unidades exactas.
+- Se registran diez cotizaciones capturadas el 2026-09-28 desde [DolarAPI](https://dolarapi.com/v1/dolares), [BNA](https://www.bna.com.ar/Personas) y [Bluelytics](https://api.bluelytics.com.ar/v2/latest), con su fuente en la descripcion del tipo.
+- Se conservan diez monedas de referencia para el sistema; las fichas de Cuspide usan ARS y USD.
+
 ## [Ejercicio 4]
 - Se implementa una capa de servicios para coordinar la lógica de negocio con los repositorios.
 - Se centralizan las operaciones CRUD comunes y se agregan servicios específicos para cada entidad.

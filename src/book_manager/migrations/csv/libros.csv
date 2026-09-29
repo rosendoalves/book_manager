@@ -1,0 +1,12 @@
+id,isbn,titulo,autor,anio_publicacion,editorial_id,genero_id
+1,9789500210041,La vaca y la espinaca,"LYNCH, AGUSTINA",2019,1,1
+2,9789506448394,Ellas,"RIVERO, VIVIANA",2026,2,2
+3,9789877392227,La asistenta,"MCFADDEN, FREIDA",2024,3,3
+4,9789504977629,Verity,"HOOVER, COLLEEN",2022,4,3
+5,9789506446567,Antes de que se enfrie el cafe,"KAWAGUCHI, TOSHIKAZU",2022,2,2
+6,9788425432026,El hombre en busca de sentido,"FRANKL, VIKTOR E.",2016,5,4
+7,9788484456810,Este dolor no es mio,"WOLYNN, MARK",2018,6,5
+8,9788418945182,La hipotesis del amor,"HAZELWOOD, ALI",2024,7,6
+9,9789877386943,Cadaver exquisito,"BAZTERRICA, AGUSTINA",2023,8,2
+10,9789878153308,El principito mini (by Pablo Bernasconi),"DE SAINT-EXUPERY, ANTOINE",2025,9,1
+11,9789877254587,El extranjero,"CAMUS, ALBERT",2021,10,7
