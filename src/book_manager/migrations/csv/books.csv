@@ -1,4 +1,4 @@
-id,isbn,titulo,autor,anio_publicacion,editorial_id,genero_id
+id,isbn,title,author,publication_year,publisher_id,genre_id
 1,9789500210041,La vaca y la espinaca,"LYNCH, AGUSTINA",2019,1,1
 2,9789506448394,Ellas,"RIVERO, VIVIANA",2026,2,2
 3,9789877392227,La asistenta,"MCFADDEN, FREIDA",2024,3,3

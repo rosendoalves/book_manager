@@ -5,514 +5,715 @@ import datetime
 from typing import Any
 
 
-def _validar_texto(valor: str, campo: str) -> str:
-    """Valida que el valor sea un texto no vacío y lo devuelve sin espacios extremos."""
-    if not isinstance(valor, str) or not valor.strip():
-        raise ValueError(f"El campo '{campo}' no puede estar vacío.")
-    return valor.strip()
+def _validate_text(value: str, field: str) -> str:
+    """Valida que el valor sea un texto no vacío y lo devuelve sin espacios.
+
+    Args:
+        value (str): Texto a validar.
+        field (str): Nombre del campo, usado en el mensaje de error.
+
+    Returns:
+        str: El texto sin espacios en los extremos.
+
+    Raises:
+        ValueError: Si el valor no es un texto o está vacío.
+    """
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"El campo '{field}' no puede estar vacío.")
+    return value.strip()
 
 
-def _validar_entero_positivo(valor: int, campo: str) -> int:
-    """Valida que el valor sea un entero mayor a cero."""
-    if not isinstance(valor, int) or isinstance(valor, bool) or valor <= 0:
-        raise ValueError(f"El campo '{campo}' debe ser un entero mayor a cero.")
-    return valor
+def _validate_optional_text(value: str) -> str:
+    """Devuelve el texto sin espacios o una cadena vacía si no hay valor.
+
+    Args:
+        value (str): Texto opcional.
+
+    Returns:
+        str: El texto limpio o una cadena vacía.
+    """
+    return value.strip() if value else ""
 
 
-def _validar_monto(valor: float, campo: str) -> float:
-    """Valida que el valor sea un número mayor o igual a cero."""
-    if not isinstance(valor, (int, float)) or isinstance(valor, bool) or valor < 0:
-        raise ValueError(f"El campo '{campo}' debe ser un número mayor o igual a cero.")
-    return round(float(valor), 2)
+def _validate_positive_int(value: int, field: str) -> int:
+    """Valida que el valor sea un entero mayor a cero.
+
+    Args:
+        value (int): Número a validar.
+        field (str): Nombre del campo, usado en el mensaje de error.
+
+    Returns:
+        int: El mismo número validado.
+
+    Raises:
+        ValueError: Si no es un entero positivo.
+    """
+    if not isinstance(value, int) or value <= 0:
+        raise ValueError(f"El campo '{field}' debe ser un entero mayor a 0.")
+    return value
 
 
-class EntidadBase(abc.ABC):
-    """Clase base abstracta para las entidades identificadas por un ID numérico."""
+def _validate_amount(value: float, field: str) -> float:
+    """Valida que el valor sea un número mayor o igual a cero.
+
+    Args:
+        value (float): Importe a validar.
+        field (str): Nombre del campo, usado en el mensaje de error.
+
+    Returns:
+        float: El importe redondeado a dos decimales.
+
+    Raises:
+        ValueError: Si no es un número o es negativo.
+    """
+    if not isinstance(value, (int, float)) or value < 0:
+        raise ValueError(f"El campo '{field}' debe ser un número >= 0.")
+    return round(float(value), 2)
+
+
+class BaseEntity(abc.ABC):
+    """Clase base abstracta para las entidades identificadas por un ID."""
 
     def __init__(self, id: int) -> None:
-        """Inicializa la entidad con su ID, que no puede modificarse luego."""
-        self._id = _validar_entero_positivo(id, "id")
+        """Inicializa la entidad con su ID, que no puede modificarse luego.
+
+        Args:
+            id (int): Identificador único de la entidad.
+        """
+        self.__id: int = _validate_positive_int(id, "id")
 
     @property
     def id(self) -> int:
         """Identificador único de la entidad (solo lectura)."""
-        return self._id
+        return self.__id
 
     @abc.abstractmethod
-    def a_diccionario(self) -> dict[str, Any]:
-        """Devuelve la entidad como diccionario, con las relaciones expresadas por ID."""
+    def to_dict(self) -> dict[str, Any]:
+        """Devuelve la entidad como diccionario, con las relaciones por ID."""
 
-    def __eq__(self, otro: object) -> bool:
-        """Dos entidades son iguales si son del mismo tipo y tienen el mismo ID."""
-        return isinstance(otro, type(self)) and self._id == otro.id
+    @abc.abstractmethod
+    def update_from(self, other: "BaseEntity") -> None:
+        """Copia los datos editables de otra entidad del mismo tipo.
 
-    def __hash__(self) -> int:
-        """Permite usar las entidades en sets y como claves de diccionarios."""
-        return hash((type(self).__name__, self._id))
+        Permite modificar el objeto existente en lugar de reemplazarlo, así
+        las demás entidades que lo referencian ven el cambio.
+
+        Args:
+            other (BaseEntity): Entidad ya validada con los nuevos datos.
+        """
 
 
-class Genero(EntidadBase):
+class Genre(BaseEntity):
     """Categoría literaria a la que pertenece un libro."""
 
-    def __init__(self, id: int, nombre: str, descripcion: str = "") -> None:
-        """Crea un género con su nombre y una descripción opcional."""
+    def __init__(self, id: int, name: str, description: str = "") -> None:
+        """Crea un género.
+
+        Args:
+            id (int): Identificador del género.
+            name (str): Nombre del género.
+            description (str): Descripción opcional.
+        """
         super().__init__(id)
-        self.nombre = nombre
-        self.descripcion = descripcion
+        self.name = name
+        self.description = description
 
     @property
-    def nombre(self) -> str:
+    def name(self) -> str:
         """Nombre del género (novela, ensayo, infantil, etc.)."""
-        return self._nombre
+        return self.__name
 
-    @nombre.setter
-    def nombre(self, valor: str) -> None:
-        self._nombre = _validar_texto(valor, "nombre")
+    @name.setter
+    def name(self, value: str) -> None:
+        """Valida y asigna el nombre."""
+        self.__name: str = _validate_text(value, "name")
 
     @property
-    def descripcion(self) -> str:
+    def description(self) -> str:
         """Descripción breve del género."""
-        return self._descripcion
+        return self.__description
 
-    @descripcion.setter
-    def descripcion(self, valor: str) -> None:
-        self._descripcion = valor.strip() if valor else ""
+    @description.setter
+    def description(self, value: str) -> None:
+        """Asigna la descripción opcional."""
+        self.__description: str = _validate_optional_text(value)
 
-    def a_diccionario(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Devuelve el género como diccionario."""
-        return {"id": self.id, "nombre": self.nombre, "descripcion": self.descripcion}
+        return {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+        }
+
+    def update_from(self, other: "Genre") -> None:
+        """Copia nombre y descripción de otro género."""
+        self.name = other.name
+        self.description = other.description
 
     def __str__(self) -> str:
         """Representación legible del género."""
-        return self.nombre
+        return f"[{self.id}] {self.name}"
 
 
-class Editorial(EntidadBase):
-    """Proveedor o distribuidora que provee los libros a la librería."""
+class Publisher(BaseEntity):
+    """Editorial o distribuidora que provee los libros a la librería."""
 
-    def __init__(self, id: int, nombre: str, pais: str, contacto: str = "") -> None:
-        """Crea una editorial con su nombre, país y un contacto opcional."""
+    def __init__(
+        self, id: int, name: str, country: str, contact: str = ""
+    ) -> None:
+        """Crea una editorial.
+
+        Args:
+            id (int): Identificador de la editorial.
+            name (str): Nombre de la editorial.
+            country (str): País de origen.
+            contact (str): Email o teléfono de contacto, opcional.
+        """
         super().__init__(id)
-        self.nombre = nombre
-        self.pais = pais
-        self.contacto = contacto
+        self.name = name
+        self.country = country
+        self.contact = contact
 
     @property
-    def nombre(self) -> str:
+    def name(self) -> str:
         """Nombre de la editorial."""
-        return self._nombre
+        return self.__name
 
-    @nombre.setter
-    def nombre(self, valor: str) -> None:
-        self._nombre = _validar_texto(valor, "nombre")
+    @name.setter
+    def name(self, value: str) -> None:
+        """Valida y asigna el nombre."""
+        self.__name: str = _validate_text(value, "name")
 
     @property
-    def pais(self) -> str:
+    def country(self) -> str:
         """País de origen de la editorial."""
-        return self._pais
+        return self.__country
 
-    @pais.setter
-    def pais(self, valor: str) -> None:
-        self._pais = _validar_texto(valor, "pais")
+    @country.setter
+    def country(self, value: str) -> None:
+        """Valida y asigna el país."""
+        self.__country: str = _validate_text(value, "country")
 
     @property
-    def contacto(self) -> str:
+    def contact(self) -> str:
         """Email o teléfono de contacto del proveedor."""
-        return self._contacto
+        return self.__contact
 
-    @contacto.setter
-    def contacto(self, valor: str) -> None:
-        self._contacto = valor.strip() if valor else ""
+    @contact.setter
+    def contact(self, value: str) -> None:
+        """Asigna el contacto opcional."""
+        self.__contact: str = _validate_optional_text(value)
 
-    def a_diccionario(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Devuelve la editorial como diccionario."""
         return {
             "id": self.id,
-            "nombre": self.nombre,
-            "pais": self.pais,
-            "contacto": self.contacto,
+            "name": self.name,
+            "country": self.country,
+            "contact": self.contact,
         }
+
+    def update_from(self, other: "Publisher") -> None:
+        """Copia nombre, país y contacto de otra editorial."""
+        self.name = other.name
+        self.country = other.country
+        self.contact = other.contact
 
     def __str__(self) -> str:
         """Representación legible de la editorial."""
-        return f"{self.nombre} ({self.pais})"
+        return f"[{self.id}] {self.name} ({self.country})"
 
 
-class Moneda(EntidadBase):
+class Currency(BaseEntity):
     """Moneda en la que se puede expresar un precio (ARS, USD, etc.)."""
 
-    def __init__(self, id: int, codigo: str, nombre: str, simbolo: str) -> None:
-        """Crea una moneda con su código ISO de tres letras, nombre y símbolo."""
+    def __init__(self, id: int, code: str, name: str, symbol: str) -> None:
+        """Crea una moneda.
+
+        Args:
+            id (int): Identificador de la moneda.
+            code (str): Código ISO 4217 de tres letras.
+            name (str): Nombre de la moneda.
+            symbol (str): Símbolo con el que se muestra.
+        """
         super().__init__(id)
-        self.codigo = codigo
-        self.nombre = nombre
-        self.simbolo = simbolo
+        self.code = code
+        self.name = name
+        self.symbol = symbol
 
     @property
-    def codigo(self) -> str:
+    def code(self) -> str:
         """Código ISO 4217 de la moneda, por ejemplo ARS o USD."""
-        return self._codigo
+        return self.__code
 
-    @codigo.setter
-    def codigo(self, valor: str) -> None:
-        codigo = _validar_texto(valor, "codigo").upper()
-        if len(codigo) != 3 or not codigo.isalpha():
-            raise ValueError("El código de moneda debe tener 3 letras (por ejemplo, USD).")
-        self._codigo = codigo
+    @code.setter
+    def code(self, value: str) -> None:
+        """Valida que el código tenga tres letras y lo guarda en mayúsculas."""
+        code = _validate_text(value, "code").upper()
+        if len(code) != 3 or not code.isalpha():
+            raise ValueError("El código de moneda debe tener 3 letras (USD).")
+        self.__code: str = code
 
     @property
-    def nombre(self) -> str:
+    def name(self) -> str:
         """Nombre de la moneda."""
-        return self._nombre
+        return self.__name
 
-    @nombre.setter
-    def nombre(self, valor: str) -> None:
-        self._nombre = _validar_texto(valor, "nombre")
+    @name.setter
+    def name(self, value: str) -> None:
+        """Valida y asigna el nombre."""
+        self.__name: str = _validate_text(value, "name")
 
     @property
-    def simbolo(self) -> str:
-        """Símbolo con el que se muestra la moneda, por ejemplo $ o US$."""
-        return self._simbolo
+    def symbol(self) -> str:
+        """Símbolo con el que se muestra la moneda, por ejemplo $ o U$s."""
+        return self.__symbol
 
-    @simbolo.setter
-    def simbolo(self, valor: str) -> None:
-        self._simbolo = _validar_texto(valor, "simbolo")
+    @symbol.setter
+    def symbol(self, value: str) -> None:
+        """Valida y asigna el símbolo."""
+        self.__symbol: str = _validate_text(value, "symbol")
 
-    def a_diccionario(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Devuelve la moneda como diccionario."""
         return {
             "id": self.id,
-            "codigo": self.codigo,
-            "nombre": self.nombre,
-            "simbolo": self.simbolo,
+            "code": self.code,
+            "name": self.name,
+            "symbol": self.symbol,
         }
+
+    def update_from(self, other: "Currency") -> None:
+        """Copia código, nombre y símbolo de otra moneda."""
+        self.code = other.code
+        self.name = other.name
+        self.symbol = other.symbol
 
     def __str__(self) -> str:
         """Representación legible de la moneda."""
-        return f"{self.codigo} ({self.simbolo})"
+        return f"[{self.id}] {self.code} - {self.name} ({self.symbol})"
 
 
-class TipoCotizacion(EntidadBase):
+class ExchangeRateType(BaseEntity):
     """Tipo de cotización del dólar (Oficial, Blue, MEP, etc.)."""
 
-    def __init__(self, id: int, nombre: str, descripcion: str = "") -> None:
-        """Crea un tipo de cotización con su nombre y una descripción opcional."""
+    def __init__(self, id: int, name: str, description: str = "") -> None:
+        """Crea un tipo de cotización.
+
+        Args:
+            id (int): Identificador del tipo.
+            name (str): Nombre del tipo de cotización.
+            description (str): Descripción opcional, por ejemplo la fuente.
+        """
         super().__init__(id)
-        self.nombre = nombre
-        self.descripcion = descripcion
+        self.name = name
+        self.description = description
 
     @property
-    def nombre(self) -> str:
+    def name(self) -> str:
         """Nombre del tipo de cotización."""
-        return self._nombre
+        return self.__name
 
-    @nombre.setter
-    def nombre(self, valor: str) -> None:
-        self._nombre = _validar_texto(valor, "nombre")
+    @name.setter
+    def name(self, value: str) -> None:
+        """Valida y asigna el nombre."""
+        self.__name: str = _validate_text(value, "name")
 
     @property
-    def descripcion(self) -> str:
+    def description(self) -> str:
         """Descripción breve del tipo de cotización."""
-        return self._descripcion
+        return self.__description
 
-    @descripcion.setter
-    def descripcion(self, valor: str) -> None:
-        self._descripcion = valor.strip() if valor else ""
+    @description.setter
+    def description(self, value: str) -> None:
+        """Asigna la descripción opcional."""
+        self.__description: str = _validate_optional_text(value)
 
-    def a_diccionario(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Devuelve el tipo de cotización como diccionario."""
-        return {"id": self.id, "nombre": self.nombre, "descripcion": self.descripcion}
+        return {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+        }
+
+    def update_from(self, other: "ExchangeRateType") -> None:
+        """Copia nombre y descripción de otro tipo de cotización."""
+        self.name = other.name
+        self.description = other.description
 
     def __str__(self) -> str:
         """Representación legible del tipo de cotización."""
-        return self.nombre
+        return f"[{self.id}] {self.name}"
 
 
-class Libro(EntidadBase):
+class Book(BaseEntity):
     """Título del catálogo de la librería."""
 
     def __init__(
         self,
         id: int,
         isbn: str,
-        titulo: str,
-        autor: str,
-        anio_publicacion: int,
-        editorial: Editorial,
-        genero: Genero,
+        title: str,
+        author: str,
+        publication_year: int,
+        publisher: Publisher,
+        genre: Genre,
     ) -> None:
-        """Crea un libro relacionado con su editorial y su género."""
+        """Crea un libro relacionado con su editorial y su género.
+
+        Args:
+            id (int): Identificador del libro.
+            isbn (str): ISBN de 10 o 13 dígitos.
+            title (str): Título del libro.
+            author (str): Autor o autores.
+            publication_year (int): Año de publicación.
+            publisher (Publisher): Editorial que provee el libro.
+            genre (Genre): Género literario.
+        """
         super().__init__(id)
         self.isbn = isbn
-        self.titulo = titulo
-        self.autor = autor
-        self.anio_publicacion = anio_publicacion
-        self.editorial = editorial
-        self.genero = genero
+        self.title = title
+        self.author = author
+        self.publication_year = publication_year
+        self.publisher = publisher
+        self.genre = genre
 
     @property
     def isbn(self) -> str:
         """ISBN del libro, de 10 o 13 caracteres, sin guiones."""
-        return self._isbn
+        return self.__isbn
 
     @isbn.setter
-    def isbn(self, valor: str) -> None:
-        isbn = _validar_texto(valor, "isbn").replace("-", "").replace(" ", "").upper()
-        cuerpo, control = isbn[:-1], isbn[-1:]
-        control_valido = control.isdigit() or (len(isbn) == 10 and control == "X")
-        if len(isbn) not in (10, 13) or not cuerpo.isdigit() or not control_valido:
+    def isbn(self, value: str) -> None:
+        """Normaliza el ISBN y valida su formato."""
+        isbn = _validate_text(value, "isbn")
+        isbn = isbn.replace("-", "").replace(" ", "").upper()
+        body, check_digit = isbn[:-1], isbn[-1:]
+        valid_check = check_digit.isdigit() or (
+            len(isbn) == 10 and check_digit == "X"
+        )
+        if len(isbn) not in (10, 13) or not body.isdigit() or not valid_check:
             raise ValueError("El ISBN debe tener 10 o 13 dígitos.")
-        self._isbn = isbn
+        self.__isbn: str = isbn
 
     @property
-    def titulo(self) -> str:
+    def title(self) -> str:
         """Título del libro."""
-        return self._titulo
+        return self.__title
 
-    @titulo.setter
-    def titulo(self, valor: str) -> None:
-        self._titulo = _validar_texto(valor, "titulo")
+    @title.setter
+    def title(self, value: str) -> None:
+        """Valida y asigna el título."""
+        self.__title: str = _validate_text(value, "title")
 
     @property
-    def autor(self) -> str:
+    def author(self) -> str:
         """Autor o autores del libro."""
-        return self._autor
+        return self.__author
 
-    @autor.setter
-    def autor(self, valor: str) -> None:
-        self._autor = _validar_texto(valor, "autor")
+    @author.setter
+    def author(self, value: str) -> None:
+        """Valida y asigna el autor."""
+        self.__author: str = _validate_text(value, "author")
 
     @property
-    def anio_publicacion(self) -> int:
+    def publication_year(self) -> int:
         """Año de publicación, entre 1450 y el año actual."""
-        return self._anio_publicacion
+        return self.__publication_year
 
-    @anio_publicacion.setter
-    def anio_publicacion(self, valor: int) -> None:
-        anio_actual = datetime.date.today().year
-        if not isinstance(valor, int) or not 1450 <= valor <= anio_actual:
-            raise ValueError(f"El año de publicación debe estar entre 1450 y {anio_actual}.")
-        self._anio_publicacion = valor
+    @publication_year.setter
+    def publication_year(self, value: int) -> None:
+        """Valida que el año esté entre 1450 y el año actual."""
+        current_year = datetime.date.today().year
+        if not isinstance(value, int) or not 1450 <= value <= current_year:
+            raise ValueError(
+                f"El año de publicación debe estar entre 1450 y "
+                f"{current_year}."
+            )
+        self.__publication_year: int = value
 
     @property
-    def editorial(self) -> Editorial:
+    def publisher(self) -> Publisher:
         """Editorial que provee el libro."""
-        return self._editorial
+        return self.__publisher
 
-    @editorial.setter
-    def editorial(self, valor: Editorial) -> None:
-        if not isinstance(valor, Editorial):
-            raise TypeError("La editorial debe ser un objeto Editorial.")
-        self._editorial = valor
+    @publisher.setter
+    def publisher(self, value: Publisher) -> None:
+        """Valida que la editorial sea un objeto Publisher."""
+        if not isinstance(value, Publisher):
+            raise TypeError("La editorial debe ser un objeto Publisher.")
+        self.__publisher: Publisher = value
 
     @property
-    def genero(self) -> Genero:
+    def genre(self) -> Genre:
         """Género literario del libro."""
-        return self._genero
+        return self.__genre
 
-    @genero.setter
-    def genero(self, valor: Genero) -> None:
-        if not isinstance(valor, Genero):
-            raise TypeError("El género debe ser un objeto Genero.")
-        self._genero = valor
+    @genre.setter
+    def genre(self, value: Genre) -> None:
+        """Valida que el género sea un objeto Genre."""
+        if not isinstance(value, Genre):
+            raise TypeError("El género debe ser un objeto Genre.")
+        self.__genre: Genre = value
 
-    def a_diccionario(self) -> dict[str, Any]:
-        """Devuelve el libro como diccionario, con editorial y género por ID."""
+    def to_dict(self) -> dict[str, Any]:
+        """Devuelve el libro como diccionario, con relaciones por ID."""
         return {
             "id": self.id,
             "isbn": self.isbn,
-            "titulo": self.titulo,
-            "autor": self.autor,
-            "anio_publicacion": self.anio_publicacion,
-            "editorial_id": self.editorial.id,
-            "genero_id": self.genero.id,
+            "title": self.title,
+            "author": self.author,
+            "publication_year": self.publication_year,
+            "publisher_id": self.publisher.id,
+            "genre_id": self.genre.id,
         }
+
+    def update_from(self, other: "Book") -> None:
+        """Copia todos los datos editables de otro libro."""
+        self.isbn = other.isbn
+        self.title = other.title
+        self.author = other.author
+        self.publication_year = other.publication_year
+        self.publisher = other.publisher
+        self.genre = other.genre
 
     def __str__(self) -> str:
         """Representación legible del libro."""
-        return f"{self.titulo} - {self.autor} ({self.editorial.nombre})"
+        return (
+            f"[{self.id}] {self.title} - {self.author} "
+            f"({self.publisher.name})"
+        )
 
 
-class Precio(EntidadBase):
+class Price(BaseEntity):
     """Valor monetario de un libro expresado en una moneda determinada."""
 
-    def __init__(self, id: int, libro: Libro, moneda: Moneda, monto: float) -> None:
-        """Crea un precio para un libro en una moneda."""
+    def __init__(
+        self, id: int, book: Book, currency: Currency, amount: float
+    ) -> None:
+        """Crea un precio para un libro en una moneda.
+
+        Args:
+            id (int): Identificador del precio.
+            book (Book): Libro al que corresponde.
+            currency (Currency): Moneda del precio.
+            amount (float): Importe, mayor o igual a cero.
+        """
         super().__init__(id)
-        self.libro = libro
-        self.moneda = moneda
-        self.monto = monto
+        self.book = book
+        self.currency = currency
+        self.amount = amount
 
     @property
-    def libro(self) -> Libro:
+    def book(self) -> Book:
         """Libro al que corresponde el precio."""
-        return self._libro
+        return self.__book
 
-    @libro.setter
-    def libro(self, valor: Libro) -> None:
-        if not isinstance(valor, Libro):
-            raise TypeError("El libro debe ser un objeto Libro.")
-        self._libro = valor
+    @book.setter
+    def book(self, value: Book) -> None:
+        """Valida que el libro sea un objeto Book."""
+        if not isinstance(value, Book):
+            raise TypeError("El libro debe ser un objeto Book.")
+        self.__book: Book = value
 
     @property
-    def moneda(self) -> Moneda:
+    def currency(self) -> Currency:
         """Moneda en la que está expresado el precio."""
-        return self._moneda
+        return self.__currency
 
-    @moneda.setter
-    def moneda(self, valor: Moneda) -> None:
-        if not isinstance(valor, Moneda):
-            raise TypeError("La moneda debe ser un objeto Moneda.")
-        self._moneda = valor
+    @currency.setter
+    def currency(self, value: Currency) -> None:
+        """Valida que la moneda sea un objeto Currency."""
+        if not isinstance(value, Currency):
+            raise TypeError("La moneda debe ser un objeto Currency.")
+        self.__currency: Currency = value
 
     @property
-    def monto(self) -> float:
+    def amount(self) -> float:
         """Importe del precio, redondeado a dos decimales."""
-        return self._monto
+        return self.__amount
 
-    @monto.setter
-    def monto(self, valor: float) -> None:
-        self._monto = _validar_monto(valor, "monto")
+    @amount.setter
+    def amount(self, value: float) -> None:
+        """Valida y asigna el importe."""
+        self.__amount: float = _validate_amount(value, "amount")
 
-    def a_diccionario(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Devuelve el precio como diccionario, con libro y moneda por ID."""
         return {
             "id": self.id,
-            "libro_id": self.libro.id,
-            "moneda_id": self.moneda.id,
-            "monto": self.monto,
+            "book_id": self.book.id,
+            "currency_id": self.currency.id,
+            "amount": self.amount,
         }
+
+    def update_from(self, other: "Price") -> None:
+        """Copia libro, moneda e importe de otro precio."""
+        self.book = other.book
+        self.currency = other.currency
+        self.amount = other.amount
 
     def __str__(self) -> str:
         """Representación legible del precio."""
-        return f"{self.moneda.simbolo} {self.monto:,.2f}"
+        return (
+            f"[{self.id}] {self.book.title}: "
+            f"{self.currency.symbol} {self.amount:,.2f}"
+        )
 
 
 class Stock:
-    """Cantidad disponible de un libro. Se identifica por el libro, no por un ID propio."""
+    """Cantidad disponible de un libro. Se identifica por el libro."""
 
-    def __init__(self, libro: Libro, cantidad: int = 0) -> None:
-        """Crea el registro de stock de un libro."""
-        if not isinstance(libro, Libro):
-            raise TypeError("El libro debe ser un objeto Libro.")
-        self._libro = libro
-        self.cantidad = cantidad
+    def __init__(self, book: Book, quantity: int = 0) -> None:
+        """Crea el registro de stock de un libro.
+
+        Args:
+            book (Book): Libro al que corresponde el stock.
+            quantity (int): Unidades disponibles, no negativas.
+        """
+        if not isinstance(book, Book):
+            raise TypeError("El libro debe ser un objeto Book.")
+        self.__book: Book = book
+        self.quantity = quantity
 
     @property
-    def libro(self) -> Libro:
+    def book(self) -> Book:
         """Libro al que corresponde el stock (solo lectura)."""
-        return self._libro
+        return self.__book
 
     @property
-    def libro_id(self) -> int:
+    def book_id(self) -> int:
         """ID del libro, usado como clave del stock."""
-        return self._libro.id
+        return self.__book.id
 
     @property
-    def cantidad(self) -> int:
+    def quantity(self) -> int:
         """Unidades disponibles, nunca negativas."""
-        return self._cantidad
+        return self.__quantity
 
-    @cantidad.setter
-    def cantidad(self, valor: int) -> None:
-        if not isinstance(valor, int) or isinstance(valor, bool) or valor < 0:
-            raise ValueError("La cantidad debe ser un entero mayor o igual a cero.")
-        self._cantidad = valor
+    @quantity.setter
+    def quantity(self, value: int) -> None:
+        """Valida que la cantidad sea un entero mayor o igual a cero."""
+        if not isinstance(value, int) or value < 0:
+            raise ValueError("La cantidad debe ser un entero >= 0.")
+        self.__quantity: int = value
 
-    def ingresar(self, unidades: int) -> None:
-        """Suma unidades al stock."""
-        self.cantidad = self._cantidad + _validar_entero_positivo(unidades, "unidades")
+    def add_units(self, units: int) -> None:
+        """Suma unidades al stock.
 
-    def retirar(self, unidades: int) -> None:
-        """Descuenta unidades del stock si hay disponibilidad suficiente."""
-        unidades = _validar_entero_positivo(unidades, "unidades")
-        if unidades > self._cantidad:
-            raise ValueError(f"Stock insuficiente: hay {self._cantidad} unidades.")
-        self.cantidad = self._cantidad - unidades
+        Args:
+            units (int): Unidades a ingresar, mayor a cero.
+        """
+        units = _validate_positive_int(units, "units")
+        self.quantity = self.__quantity + units
 
-    def hay_disponible(self) -> bool:
-        """Indica si queda al menos una unidad."""
-        return self._cantidad > 0
+    def remove_units(self, units: int) -> None:
+        """Descuenta unidades si hay disponibilidad suficiente.
 
-    def a_diccionario(self) -> dict[str, Any]:
+        Args:
+            units (int): Unidades a retirar, mayor a cero.
+
+        Raises:
+            ValueError: Si no hay stock suficiente.
+        """
+        units = _validate_positive_int(units, "units")
+        if units > self.__quantity:
+            raise ValueError(
+                f"Stock insuficiente: hay {self.__quantity} unidades."
+            )
+        self.quantity = self.__quantity - units
+
+    def to_dict(self) -> dict[str, Any]:
         """Devuelve el stock como diccionario."""
-        return {"libro_id": self.libro_id, "cantidad": self.cantidad}
+        return {"book_id": self.book_id, "quantity": self.quantity}
 
     def __str__(self) -> str:
         """Representación legible del stock."""
-        return f"{self.libro.titulo}: {self.cantidad} unidades"
+        return f"[{self.book_id}] {self.book.title}: {self.quantity} unidades"
 
 
-class CotizacionDolar:
-    """Registro histórico de la cotización del dólar para un tipo y una fecha."""
+class DollarRate:
+    """Registro histórico de la cotización del dólar para un tipo y fecha."""
 
     def __init__(
         self,
-        tipo: TipoCotizacion,
-        fecha: datetime.date,
-        compra: float,
-        venta: float,
+        rate_type: ExchangeRateType,
+        date: datetime.date,
+        buy: float,
+        sell: float,
     ) -> None:
-        """Crea una cotización. Tipo y fecha la identifican y no pueden cambiar."""
-        if not isinstance(tipo, TipoCotizacion):
-            raise TypeError("El tipo debe ser un objeto TipoCotizacion.")
-        if not isinstance(fecha, datetime.date):
+        """Crea una cotización. Tipo y fecha la identifican y no cambian.
+
+        Args:
+            rate_type (ExchangeRateType): Tipo de cotización.
+            date (datetime.date): Fecha de la cotización.
+            buy (float): Valor de compra en pesos.
+            sell (float): Valor de venta en pesos.
+        """
+        if not isinstance(rate_type, ExchangeRateType):
+            raise TypeError("El tipo debe ser un objeto ExchangeRateType.")
+        if not isinstance(date, datetime.date):
             raise TypeError("La fecha debe ser un objeto datetime.date.")
-        self._tipo = tipo
-        self._fecha = fecha
-        self.actualizar_valores(compra, venta)
+        self.__rate_type: ExchangeRateType = rate_type
+        self.__date: datetime.date = date
+        self.update_values(buy, sell)
 
     @property
-    def tipo(self) -> TipoCotizacion:
+    def rate_type(self) -> ExchangeRateType:
         """Tipo de cotización (solo lectura)."""
-        return self._tipo
+        return self.__rate_type
 
     @property
-    def tipo_id(self) -> int:
+    def rate_type_id(self) -> int:
         """ID del tipo de cotización."""
-        return self._tipo.id
+        return self.__rate_type.id
 
     @property
-    def fecha(self) -> datetime.date:
+    def date(self) -> datetime.date:
         """Fecha de la cotización (solo lectura)."""
-        return self._fecha
+        return self.__date
 
     @property
-    def compra(self) -> float:
+    def buy(self) -> float:
         """Valor de compra en pesos."""
-        return self._compra
+        return self.__buy
 
     @property
-    def venta(self) -> float:
+    def sell(self) -> float:
         """Valor de venta en pesos."""
-        return self._venta
+        return self.__sell
 
-    @property
-    def promedio(self) -> float:
-        """Promedio entre compra y venta."""
-        return round((self._compra + self._venta) / 2, 2)
+    def update_values(self, buy: float, sell: float) -> None:
+        """Actualiza compra y venta juntos.
 
-    def actualizar_valores(self, compra: float, venta: float) -> None:
-        """Actualiza compra y venta juntos, validando que la venta no sea menor."""
-        compra = _validar_monto(compra, "compra")
-        venta = _validar_monto(venta, "venta")
-        if venta < compra:
-            raise ValueError("El valor de venta no puede ser menor al de compra.")
-        self._compra = compra
-        self._venta = venta
+        Args:
+            buy (float): Nuevo valor de compra.
+            sell (float): Nuevo valor de venta.
 
-    def a_diccionario(self) -> dict[str, Any]:
-        """Devuelve la cotización como diccionario, con la fecha en formato ISO."""
+        Raises:
+            ValueError: Si la venta es menor que la compra.
+        """
+        buy = _validate_amount(buy, "buy")
+        sell = _validate_amount(sell, "sell")
+        if sell < buy:
+            raise ValueError("La venta no puede ser menor que la compra.")
+        self.__buy: float = buy
+        self.__sell: float = sell
+
+    def to_dict(self) -> dict[str, Any]:
+        """Devuelve la cotización como diccionario, con la fecha en ISO."""
         return {
-            "tipo_id": self.tipo_id,
-            "fecha": self.fecha.isoformat(),
-            "compra": self.compra,
-            "venta": self.venta,
+            "rate_type_id": self.rate_type_id,
+            "date": self.date.isoformat(),
+            "buy": self.buy,
+            "sell": self.sell,
         }
 
     def __str__(self) -> str:
         """Representación legible de la cotización."""
         return (
-            f"Dólar {self.tipo.nombre} {self.fecha:%d/%m/%Y}: "
-            f"compra $ {self.compra:,.2f} / venta $ {self.venta:,.2f}"
+            f"Dólar {self.rate_type.name} {self.date:%d/%m/%Y}: "
+            f"compra $ {self.buy:,.2f} / venta $ {self.sell:,.2f}"
         )

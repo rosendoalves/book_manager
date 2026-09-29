@@ -1,4 +1,4 @@
-tipo_id,fecha,compra,venta
+rate_type_id,date,buy,sell
 1,2026-09-28,1495,1545
 2,2026-09-28,1545,1565
 3,2026-09-28,1544,1556.5

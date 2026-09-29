@@ -1,133 +1,162 @@
-"""Datos de ejemplo y generación de archivos CSV para la carga inicial."""
+"""Datos de ejemplo y generación de archivos CSV para la carga inicial.
+
+Los libros, editoriales, categorías y precios se tomaron de Cúspide el
+2026-09-28; las cotizaciones, de DolarAPI, BNA y Bluelytics el mismo día.
+"""
 
 import csv
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 
+_SOURCE_CATEGORY = "Cuspide category"
+_NOT_REPORTED = "Not reported"
 
-_GENEROS = [
-    {"id": 1, "nombre": "Literatura infantil y juvenil", "descripcion": "Categoria de Cuspide"},
-    {"id": 2, "nombre": "Ficcion moderna y contemporanea", "descripcion": "Categoria de Cuspide"},
-    {"id": 3, "nombre": "Policiales y de misterio", "descripcion": "Categoria de Cuspide"},
-    {"id": 4, "nombre": "Psicologia", "descripcion": "Categoria de Cuspide"},
-    {"id": 5, "nombre": "Meditacion y practicas complementarias", "descripcion": "Categoria de Cuspide"},
-    {"id": 6, "nombre": "Ficcion contemporanea infantil", "descripcion": "Categoria de Cuspide"},
-    {"id": 7, "nombre": "Literatura general", "descripcion": "Categoria de Cuspide"},
-    {"id": 8, "nombre": "Artes", "descripcion": "Categoria de Cuspide"},
-    {"id": 9, "nombre": "Ciencias y matematicas", "descripcion": "Categoria de Cuspide"},
-    {"id": 10, "nombre": "Historia y arqueologia", "descripcion": "Categoria de Cuspide"},
+_GENRE_NAMES = [
+    "Literatura infantil y juvenil",
+    "Ficcion moderna y contemporanea",
+    "Policiales y de misterio",
+    "Psicologia",
+    "Meditacion y practicas complementarias",
+    "Ficcion contemporanea infantil",
+    "Literatura general",
+    "Artes",
+    "Ciencias y matematicas",
+    "Historia y arqueologia",
 ]
 
-_EDITORIALES = [
-    {"id": 1, "nombre": "El Ateneo", "pais": "Argentina", "contacto": ""},
-    {"id": 2, "nombre": "Plaza & Janes Editores", "pais": "No informado", "contacto": ""},
-    {"id": 3, "nombre": "Suma de Letras", "pais": "No informado", "contacto": ""},
-    {"id": 4, "nombre": "Planeta", "pais": "No informado", "contacto": ""},
-    {"id": 5, "nombre": "Herder", "pais": "No informado", "contacto": ""},
-    {"id": 6, "nombre": "Gaia Ediciones", "pais": "No informado", "contacto": ""},
-    {"id": 7, "nombre": "Contraluz", "pais": "No informado", "contacto": ""},
-    {"id": 8, "nombre": "Alfaguara", "pais": "No informado", "contacto": ""},
-    {"id": 9, "nombre": "Catapulta", "pais": "Argentina", "contacto": ""},
-    {"id": 10, "nombre": "Debolsillo", "pais": "No informado", "contacto": ""},
+_GENRES = [
+    {"id": number, "name": name, "description": _SOURCE_CATEGORY}
+    for number, name in enumerate(_GENRE_NAMES, start=1)
 ]
 
-_MONEDAS = [
-    {"id": 1, "codigo": "ARS", "nombre": "Peso argentino", "simbolo": "$"},
-    {"id": 2, "codigo": "USD", "nombre": "Dolar estadounidense", "simbolo": "U$s"},
-    {"id": 3, "codigo": "EUR", "nombre": "Euro", "simbolo": "EUR"},
-    {"id": 4, "codigo": "BRL", "nombre": "Real brasileno", "simbolo": "R$"},
-    {"id": 5, "codigo": "CLP", "nombre": "Peso chileno", "simbolo": "CLP$"},
-    {"id": 6, "codigo": "UYU", "nombre": "Peso uruguayo", "simbolo": "UYU$"},
-    {"id": 7, "codigo": "GBP", "nombre": "Libra esterlina", "simbolo": "GBP"},
-    {"id": 8, "codigo": "JPY", "nombre": "Yen japones", "simbolo": "JPY"},
-    {"id": 9, "codigo": "CAD", "nombre": "Dolar canadiense", "simbolo": "CAD$"},
-    {"id": 10, "codigo": "CHF", "nombre": "Franco suizo", "simbolo": "CHF"},
+# (nombre, país)
+_PUBLISHER_DATA = [
+    ("El Ateneo", "Argentina"),
+    ("Plaza & Janes Editores", _NOT_REPORTED),
+    ("Suma de Letras", _NOT_REPORTED),
+    ("Planeta", _NOT_REPORTED),
+    ("Herder", _NOT_REPORTED),
+    ("Gaia Ediciones", _NOT_REPORTED),
+    ("Contraluz", _NOT_REPORTED),
+    ("Alfaguara", _NOT_REPORTED),
+    ("Catapulta", "Argentina"),
+    ("Debolsillo", _NOT_REPORTED),
 ]
 
-_TIPOS_COTIZACION = [
-    {
-        "id": 1,
-        "nombre": "Oficial (DolarAPI)",
-        "descripcion": "https://dolarapi.com/v1/dolares/oficial; 2026-09-28 18:00 UTC",
-    },
-    {
-        "id": 2,
-        "nombre": "Blue (DolarAPI)",
-        "descripcion": "https://dolarapi.com/v1/dolares/blue; 2026-09-28 20:58 UTC",
-    },
-    {
-        "id": 3,
-        "nombre": "Bolsa o MEP (DolarAPI)",
-        "descripcion": "https://dolarapi.com/v1/dolares/bolsa; 2026-09-28 20:58 UTC",
-    },
-    {
-        "id": 4,
-        "nombre": "Contado con liquidacion (DolarAPI)",
-        "descripcion": "https://dolarapi.com/v1/dolares/contadoconliqui; 2026-09-28 20:58 UTC",
-    },
-    {
-        "id": 5,
-        "nombre": "Mayorista (DolarAPI)",
-        "descripcion": "https://dolarapi.com/v1/dolares/mayorista; 2026-09-28 16:17 UTC",
-    },
-    {
-        "id": 6,
-        "nombre": "Cripto (DolarAPI)",
-        "descripcion": "https://dolarapi.com/v1/dolares/cripto; 2026-09-28 20:58 UTC",
-    },
-    {
-        "id": 7,
-        "nombre": "Tarjeta (DolarAPI)",
-        "descripcion": "https://dolarapi.com/v1/dolares/tarjeta; 2026-09-28 18:00 UTC",
-    },
-    {
-        "id": 8,
-        "nombre": "Oficial billete (BNA)",
-        "descripcion": "https://www.bna.com.ar/Personas; actualizacion visible 17:01 hora local",
-    },
-    {
-        "id": 9,
-        "nombre": "Oficial (Bluelytics)",
-        "descripcion": "https://api.bluelytics.com.ar/v2/latest; 2026-09-28 19:45 UTC-3",
-    },
-    {
-        "id": 10,
-        "nombre": "Blue (Bluelytics)",
-        "descripcion": "https://api.bluelytics.com.ar/v2/latest; 2026-09-28 19:45 UTC-3",
-    },
+_PUBLISHERS = [
+    {"id": number, "name": name, "country": country, "contact": ""}
+    for number, (name, country) in enumerate(_PUBLISHER_DATA, start=1)
 ]
 
-_LIBROS_BASE = [
+# (código, nombre, símbolo)
+_CURRENCY_DATA = [
+    ("ARS", "Argentine peso", "$"),
+    ("USD", "US dollar", "U$s"),
+    ("EUR", "Euro", "EUR"),
+    ("BRL", "Brazilian real", "R$"),
+    ("CLP", "Chilean peso", "CLP$"),
+    ("UYU", "Uruguayan peso", "UYU$"),
+    ("GBP", "Pound sterling", "GBP"),
+    ("JPY", "Japanese yen", "JPY"),
+    ("CAD", "Canadian dollar", "CAD$"),
+    ("CHF", "Swiss franc", "CHF"),
+]
+
+_CURRENCIES = [
+    {"id": number, "code": code, "name": name, "symbol": symbol}
+    for number, (code, name, symbol) in enumerate(_CURRENCY_DATA, start=1)
+]
+
+_DOLARAPI = "https://dolarapi.com/v1/dolares"
+_BLUELYTICS = "https://api.bluelytics.com.ar/v2/latest"
+
+# (nombre, fuente y hora de captura)
+_RATE_TYPE_DATA = [
+    ("Oficial (DolarAPI)", f"{_DOLARAPI}/oficial; 2026-09-28 18:00 UTC"),
+    ("Blue (DolarAPI)", f"{_DOLARAPI}/blue; 2026-09-28 20:58 UTC"),
+    ("Bolsa o MEP (DolarAPI)", f"{_DOLARAPI}/bolsa; 2026-09-28 20:58 UTC"),
+    (
+        "Contado con liquidacion (DolarAPI)",
+        f"{_DOLARAPI}/contadoconliqui; 2026-09-28 20:58 UTC",
+    ),
+    (
+        "Mayorista (DolarAPI)",
+        f"{_DOLARAPI}/mayorista; 2026-09-28 16:17 UTC",
+    ),
+    ("Cripto (DolarAPI)", f"{_DOLARAPI}/cripto; 2026-09-28 20:58 UTC"),
+    ("Tarjeta (DolarAPI)", f"{_DOLARAPI}/tarjeta; 2026-09-28 18:00 UTC"),
+    (
+        "Oficial billete (BNA)",
+        "https://www.bna.com.ar/Personas; visible update 17:01 local time",
+    ),
+    ("Oficial (Bluelytics)", f"{_BLUELYTICS}; 2026-09-28 19:45 UTC-3"),
+    ("Blue (Bluelytics)", f"{_BLUELYTICS}; 2026-09-28 19:45 UTC-3"),
+]
+
+_EXCHANGE_RATE_TYPES = [
+    {"id": number, "name": name, "description": description}
+    for number, (name, description) in enumerate(_RATE_TYPE_DATA, start=1)
+]
+
+# (título, autor, año, ISBN, editorial_id, género_id)
+_BOOK_DATA = [
     ("La vaca y la espinaca", "LYNCH, AGUSTINA", 2019, "9789500210041", 1, 1),
     ("Ellas", "RIVERO, VIVIANA", 2026, "9789506448394", 2, 2),
     ("La asistenta", "MCFADDEN, FREIDA", 2024, "9789877392227", 3, 3),
     ("Verity", "HOOVER, COLLEEN", 2022, "9789504977629", 4, 3),
-    ("Antes de que se enfrie el cafe", "KAWAGUCHI, TOSHIKAZU", 2022, "9789506446567", 2, 2),
-    ("El hombre en busca de sentido", "FRANKL, VIKTOR E.", 2016, "9788425432026", 5, 4),
+    (
+        "Antes de que se enfrie el cafe",
+        "KAWAGUCHI, TOSHIKAZU",
+        2022,
+        "9789506446567",
+        2,
+        2,
+    ),
+    (
+        "El hombre en busca de sentido",
+        "FRANKL, VIKTOR E.",
+        2016,
+        "9788425432026",
+        5,
+        4,
+    ),
     ("Este dolor no es mio", "WOLYNN, MARK", 2018, "9788484456810", 6, 5),
     ("La hipotesis del amor", "HAZELWOOD, ALI", 2024, "9788418945182", 7, 6),
-    ("Cadaver exquisito", "BAZTERRICA, AGUSTINA", 2023, "9789877386943", 8, 2),
-    ("El principito mini (by Pablo Bernasconi)", "DE SAINT-EXUPERY, ANTOINE", 2025, "9789878153308", 9, 1),
+    (
+        "Cadaver exquisito",
+        "BAZTERRICA, AGUSTINA",
+        2023,
+        "9789877386943",
+        8,
+        2,
+    ),
+    (
+        "El principito mini (by Pablo Bernasconi)",
+        "DE SAINT-EXUPERY, ANTOINE",
+        2025,
+        "9789878153308",
+        9,
+        1,
+    ),
     ("El extranjero", "CAMUS, ALBERT", 2021, "9789877254587", 10, 7),
 ]
 
-
-_LIBROS = [
+_BOOKS = [
     {
-        "id": numero,
+        "id": number,
         "isbn": isbn,
-        "titulo": titulo,
-        "autor": autor,
-        "anio_publicacion": anio,
-        "editorial_id": editorial_id,
-        "genero_id": genero_id,
+        "title": title,
+        "author": author,
+        "publication_year": year,
+        "publisher_id": publisher_id,
+        "genre_id": genre_id,
     }
-    for numero, (titulo, autor, anio, isbn, editorial_id, genero_id) in enumerate(
-        _LIBROS_BASE, start=1
-    )
+    for number, (title, author, year, isbn, publisher_id, genre_id)
+    in enumerate(_BOOK_DATA, start=1)
 ]
 
-_PRECIOS_BASE = [
+# (libro_id, moneda_id, importe): moneda 1 = ARS, moneda 2 = USD
+_PRICE_DATA = [
     (1, 1, 30900), (1, 2, 20.00),
     (2, 1, 44999), (2, 2, 29.13),
     (3, 1, 45999), (3, 2, 29.77),
@@ -141,69 +170,88 @@ _PRECIOS_BASE = [
     (11, 1, 29900),
 ]
 
-_PRECIOS = [
-    {"id": numero, "libro_id": libro_id, "moneda_id": moneda_id, "monto": monto}
-    for numero, (libro_id, moneda_id, monto) in enumerate(_PRECIOS_BASE, start=1)
+_PRICES = [
+    {
+        "id": number,
+        "book_id": book_id,
+        "currency_id": currency_id,
+        "amount": amount,
+    }
+    for number, (book_id, currency_id, amount)
+    in enumerate(_PRICE_DATA, start=1)
 ]
 
+# El stock 1/0 representa la disponibilidad visible en Cúspide.
 _STOCKS = [
-    {"libro_id": numero, "cantidad": 1 if numero < 11 else 0}
-    for numero in range(1, 12)
+    {"book_id": number, "quantity": 1 if number < 11 else 0}
+    for number in range(1, 12)
 ]
 
-_COTIZACIONES_DOLAR = [
-    {"tipo_id": 1, "fecha": "2026-09-28", "compra": 1495, "venta": 1545},
-    {"tipo_id": 2, "fecha": "2026-09-28", "compra": 1545, "venta": 1565},
-    {"tipo_id": 3, "fecha": "2026-09-28", "compra": 1544, "venta": 1556.5},
-    {"tipo_id": 4, "fecha": "2026-09-28", "compra": 1618.2, "venta": 1619.6},
-    {"tipo_id": 5, "fecha": "2026-09-28", "compra": 1515.5, "venta": 1524.5},
-    {"tipo_id": 6, "fecha": "2026-09-28", "compra": 1613.38, "venta": 1616.06},
-    {"tipo_id": 7, "fecha": "2026-09-28", "compra": 1943.5, "venta": 2008.5},
-    {"tipo_id": 8, "fecha": "2026-09-28", "compra": 1495, "venta": 1545},
-    {"tipo_id": 9, "fecha": "2026-09-28", "compra": 1495, "venta": 1550},
-    {"tipo_id": 10, "fecha": "2026-09-28", "compra": 1532, "venta": 1565},
+# (tipo_id, compra, venta), todas del 2026-09-28
+_RATE_DATA = [
+    (1, 1495, 1545),
+    (2, 1545, 1565),
+    (3, 1544, 1556.5),
+    (4, 1618.2, 1619.6),
+    (5, 1515.5, 1524.5),
+    (6, 1613.38, 1616.06),
+    (7, 1943.5, 2008.5),
+    (8, 1495, 1545),
+    (9, 1495, 1550),
+    (10, 1532, 1565),
 ]
 
-_DATOS_INICIALES: Dict[str, List[Dict[str, Any]]] = {
-    "generos.csv": _GENEROS,
-    "editoriales.csv": _EDITORIALES,
-    "monedas.csv": _MONEDAS,
-    "tipos_cotizacion.csv": _TIPOS_COTIZACION,
-    "libros.csv": _LIBROS,
-    "precios.csv": _PRECIOS,
+_DOLLAR_RATES = [
+    {"rate_type_id": type_id, "date": "2026-09-28", "buy": buy, "sell": sell}
+    for type_id, buy, sell in _RATE_DATA
+]
+
+_INITIAL_DATA: dict[str, list[dict[str, Any]]] = {
+    "genres.csv": _GENRES,
+    "publishers.csv": _PUBLISHERS,
+    "currencies.csv": _CURRENCIES,
+    "exchange_rate_types.csv": _EXCHANGE_RATE_TYPES,
+    "books.csv": _BOOKS,
+    "prices.csv": _PRICES,
     "stocks.csv": _STOCKS,
-    "cotizaciones_dolar.csv": _COTIZACIONES_DOLAR,
+    "dollar_rates.csv": _DOLLAR_RATES,
 }
 
 
-def cargar_datos_iniciales(
-    ruta_destino: Optional[Path] = None, sobrescribir: bool = False
-) -> List[Path]:
+def load_initial_data(
+    target_dir: Optional[Path] = None, overwrite: bool = False
+) -> list[Path]:
     """Crea los CSV de ejemplo y devuelve sus rutas.
 
-    Por defecto escribe en ``migrations/csv`` y conserva cualquier archivo
-    existente. Para regenerar los datos de ejemplo, se debe indicar
-    ``sobrescribir=True``.
-    """
-    if ruta_destino is None:
-        ruta_destino = Path(__file__).resolve().parent.parent / "migrations" / "csv"
-    ruta_destino = Path(ruta_destino)
-    ruta_destino.mkdir(parents=True, exist_ok=True)
+    Por defecto escribe en migrations/csv y conserva cualquier archivo
+    existente. Para regenerar los datos de ejemplo se debe indicar
+    overwrite=True.
 
-    rutas_creadas = []
-    for nombre_archivo, registros in _DATOS_INICIALES.items():
-        ruta_archivo = ruta_destino / nombre_archivo
-        rutas_creadas.append(ruta_archivo)
-        if ruta_archivo.exists() and not sobrescribir:
+    Args:
+        target_dir (Optional[Path]): Directorio destino de los CSV.
+        overwrite (bool): Si es True, reemplaza los archivos existentes.
+
+    Returns:
+        list[Path]: Rutas de los ocho archivos CSV.
+    """
+    if target_dir is None:
+        target_dir = Path(__file__).resolve().parent.parent / "migrations"
+        target_dir = target_dir / "csv"
+    target_dir = Path(target_dir)
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    paths = []
+    for file_name, records in _INITIAL_DATA.items():
+        path = target_dir / file_name
+        paths.append(path)
+        if path.exists() and not overwrite:
             continue
 
-        with ruta_archivo.open("w", encoding="utf-8", newline="") as archivo:
-            escritor = csv.DictWriter(
-                archivo,
-                fieldnames=list(registros[0]),
-                lineterminator="\n",
+        with path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.DictWriter(
+                file, fieldnames=list(records[0]), lineterminator="\n"
             )
-            escritor.writeheader()
-            escritor.writerows(registros)
+            writer.writeheader()
+            writer.writerows(records)
 
-    return rutas_creadas
+    return paths

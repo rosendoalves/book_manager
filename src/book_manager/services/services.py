@@ -1,183 +1,451 @@
-"""Servicios de aplicación: reglas de negocio y coordinación de repositorios."""
+"""Servicios de aplicación: reglas de negocio sobre los repositorios."""
 
 import datetime
-from typing import Generic, List, Optional, TypeVar
+from typing import Generic, Optional, TypeVar
 
 from book_manager.entities.entities import (
-    CotizacionDolar,
-    Editorial,
-    EntidadBase,
-    Genero,
-    Libro,
-    Moneda,
-    Precio,
+    BaseEntity,
+    Book,
+    Currency,
+    DollarRate,
+    ExchangeRateType,
+    Genre,
+    Price,
+    Publisher,
     Stock,
-    TipoCotizacion,
 )
 from book_manager.repositories.repositories import (
-    IRepositorio,
-    IRepositorioCotizacionDolar,
-    IRepositorioStock,
+    IDollarRateRepository,
+    IRepository,
+    IStockRepository,
 )
 
-T = TypeVar("T", bound=EntidadBase)
+T = TypeVar("T", bound=BaseEntity)
 
 
-class ServicioCRUD(Generic[T]):
+class CrudService(Generic[T]):
     """Coordina las operaciones CRUD de una entidad con su repositorio."""
 
-    def __init__(self, repositorio: IRepositorio[T]) -> None:
-        """Inicializa el servicio con el repositorio de la entidad."""
-        self._repositorio = repositorio
+    def __init__(self, repository: IRepository[T]) -> None:
+        """Inicializa el servicio con el repositorio de la entidad.
 
-    def crear(self, entidad: T) -> T:
-        """Registra una entidad nueva."""
-        return self._repositorio.crear(entidad)
+        Args:
+            repository (IRepository[T]): Repositorio de la entidad.
+        """
+        self.__repository: IRepository[T] = repository
 
-    def leer_por_id(self, entidad_id: int) -> Optional[T]:
+    def next_id(self) -> int:
+        """Devuelve el próximo ID libre para una nueva entidad."""
+        last_id = 0
+        for entity in self.read_all():
+            if entity.id > last_id:
+                last_id = entity.id
+        return last_id + 1
+
+    def validate(self, entity: T) -> None:
+        """Aplica las reglas de negocio antes de guardar una entidad.
+
+        Por defecto no hay reglas; las subclases lo redefinen.
+
+        Args:
+            entity (T): Entidad a validar.
+
+        Raises:
+            ValueError: Si la entidad no cumple una regla de negocio.
+        """
+
+    def create(self, entity: T) -> T:
+        """Valida y registra una entidad nueva."""
+        self.validate(entity)
+        return self.__repository.create(entity)
+
+    def read_by_id(self, entity_id: int) -> Optional[T]:
         """Busca una entidad por su identificador."""
-        return self._repositorio.leer_por_id(entidad_id)
+        return self.__repository.read_by_id(entity_id)
 
-    def leer_todos(self) -> List[T]:
+    def read_all(self) -> list[T]:
         """Devuelve todas las entidades registradas."""
-        return self._repositorio.leer_todos()
+        return self.__repository.read_all()
 
-    def actualizar(self, entidad: T) -> T:
-        """Modifica una entidad existente."""
-        return self._repositorio.actualizar(entidad)
+    def update(self, entity: T) -> T:
+        """Valida y guarda los cambios de una entidad existente."""
+        self.validate(entity)
+        return self.__repository.update(entity)
 
-    def eliminar(self, entidad_id: int) -> bool:
-        """Elimina una entidad por su identificador."""
-        return self._repositorio.eliminar(entidad_id)
+    def edit(self, entity: T, changes: T) -> T:
+        """Aplica los cambios sobre la entidad existente y los guarda.
+
+        Se modifica el mismo objeto (en lugar de reemplazarlo) para que las
+        entidades que lo referencian vean los datos nuevos.
+
+        Args:
+            entity (T): Entidad registrada que se quiere modificar.
+            changes (T): Entidad ya validada con los datos nuevos.
+
+        Returns:
+            T: La entidad modificada.
+        """
+        if changes.id != entity.id:
+            raise ValueError("Los cambios corresponden a otro registro.")
+        self.validate(changes)
+        entity.update_from(changes)
+        return self.update(entity)
+
+    def delete(self, entity_id: int) -> bool:
+        """Elimina una entidad si ningún otro registro la usa."""
+        self.check_can_delete(entity_id)
+        return self.__repository.delete(entity_id)
+
+    def check_can_delete(self, entity_id: int) -> None:
+        """Verifica que ningún otro registro use la entidad.
+
+        Por defecto no hay dependencias; las subclases lo redefinen.
+
+        Args:
+            entity_id (int): ID de la entidad a eliminar.
+
+        Raises:
+            ValueError: Si la entidad está en uso.
+        """
 
 
-class ServicioGenero(ServicioCRUD[Genero]):
-    """Operaciones de aplicación para géneros literarios."""
+class GenreService(CrudService[Genre]):
+    """Operaciones para géneros literarios."""
+
+    def __init__(
+        self,
+        repository: IRepository[Genre],
+        book_repository: IRepository[Book],
+    ) -> None:
+        """Recibe los repositorios de géneros y de libros.
+
+        Args:
+            repository (IRepository[Genre]): Géneros.
+            book_repository (IRepository[Book]): Libros, para las relaciones.
+        """
+        super().__init__(repository)
+        self.__books: IRepository[Book] = book_repository
+
+    def check_can_delete(self, entity_id: int) -> None:
+        """Impide eliminar un género que tenga libros."""
+        for book in self.__books.read_all():
+            if book.genre.id == entity_id:
+                raise ValueError(
+                    "El género tiene libros y no se puede eliminar."
+                )
 
 
-class ServicioEditorial(ServicioCRUD[Editorial]):
-    """Operaciones de aplicación para editoriales."""
+class PublisherService(CrudService[Publisher]):
+    """Operaciones para editoriales."""
+
+    def __init__(
+        self,
+        repository: IRepository[Publisher],
+        book_repository: IRepository[Book],
+    ) -> None:
+        """Recibe los repositorios de editoriales y de libros.
+
+        Args:
+            repository (IRepository[Publisher]): Editoriales.
+            book_repository (IRepository[Book]): Libros, para las relaciones.
+        """
+        super().__init__(repository)
+        self.__books: IRepository[Book] = book_repository
+
+    def check_can_delete(self, entity_id: int) -> None:
+        """Impide eliminar una editorial que tenga libros."""
+        for book in self.__books.read_all():
+            if book.publisher.id == entity_id:
+                raise ValueError(
+                    "La editorial tiene libros y no se puede eliminar."
+                )
 
 
-class ServicioMoneda(ServicioCRUD[Moneda]):
-    """Operaciones de aplicación para monedas."""
+class CurrencyService(CrudService[Currency]):
+    """Operaciones para monedas."""
+
+    def __init__(
+        self,
+        repository: IRepository[Currency],
+        price_repository: IRepository[Price],
+    ) -> None:
+        """Recibe los repositorios de monedas y de precios.
+
+        Args:
+            repository (IRepository[Currency]): Monedas.
+            price_repository (IRepository[Price]): Precios.
+        """
+        super().__init__(repository)
+        self.__prices: IRepository[Price] = price_repository
+
+    def validate(self, entity: Currency) -> None:
+        """Impide que dos monedas compartan código."""
+        for existing in self.read_all():
+            if existing.code == entity.code and existing.id != entity.id:
+                raise ValueError(
+                    f"Ya existe una moneda con código {entity.code}."
+                )
+
+    def check_can_delete(self, entity_id: int) -> None:
+        """Impide eliminar una moneda usada en precios."""
+        for price in self.__prices.read_all():
+            if price.currency.id == entity_id:
+                raise ValueError(
+                    "La moneda tiene precios y no se puede eliminar."
+                )
 
 
-class ServicioTipoCotizacion(ServicioCRUD[TipoCotizacion]):
-    """Operaciones de aplicación para tipos de cotización."""
+class ExchangeRateTypeService(CrudService[ExchangeRateType]):
+    """Operaciones para tipos de cotización."""
+
+    def __init__(
+        self,
+        repository: IRepository[ExchangeRateType],
+        rate_repository: IDollarRateRepository,
+    ) -> None:
+        """Recibe los repositorios de tipos y de cotizaciones.
+
+        Args:
+            repository (IRepository[ExchangeRateType]): Tipos de cotización.
+            rate_repository (IDollarRateRepository): Cotizaciones.
+        """
+        super().__init__(repository)
+        self.__rates: IDollarRateRepository = rate_repository
+
+    def check_can_delete(self, entity_id: int) -> None:
+        """Impide eliminar un tipo que tenga cotizaciones."""
+        if self.__rates.read_history_by_type(entity_id):
+            raise ValueError(
+                "El tipo tiene cotizaciones y no se puede eliminar."
+            )
 
 
-class ServicioLibro(ServicioCRUD[Libro]):
-    """Operaciones para libros, con validación de ISBN único."""
+class BookService(CrudService[Book]):
+    """Operaciones para libros, con ISBN único."""
 
-    def _validar_isbn_unico(self, libro: Libro) -> None:
+    def __init__(
+        self,
+        repository: IRepository[Book],
+        price_repository: IRepository[Price],
+        stock_repository: IStockRepository,
+    ) -> None:
+        """Recibe los repositorios de libros, precios y stock.
+
+        Args:
+            repository (IRepository[Book]): Libros.
+            price_repository (IRepository[Price]): Precios.
+            stock_repository (IStockRepository): Stock.
+        """
+        super().__init__(repository)
+        self.__prices: IRepository[Price] = price_repository
+        self.__stocks: IStockRepository = stock_repository
+
+    def validate(self, entity: Book) -> None:
         """Impide que dos libros compartan ISBN."""
-        for existente in self.leer_todos():
-            if existente.isbn == libro.isbn and existente.id != libro.id:
-                raise ValueError(f"Ya existe un libro con ISBN {libro.isbn}.")
+        for existing in self.read_all():
+            if existing.isbn == entity.isbn and existing.id != entity.id:
+                raise ValueError(
+                    f"Ya existe un libro con ISBN {entity.isbn}."
+                )
 
-    def crear(self, entidad: Libro) -> Libro:
-        """Registra un libro si su ISBN todavía no está en el catálogo."""
-        self._validar_isbn_unico(entidad)
-        return super().crear(entidad)
-
-    def actualizar(self, entidad: Libro) -> Libro:
-        """Actualiza un libro y conserva la unicidad de su ISBN."""
-        self._validar_isbn_unico(entidad)
-        return super().actualizar(entidad)
-
-
-class ServicioPrecio(ServicioCRUD[Precio]):
-    """Operaciones de aplicación para precios de libros."""
+    def check_can_delete(self, entity_id: int) -> None:
+        """Impide eliminar un libro que tenga precios o stock."""
+        for price in self.__prices.read_all():
+            if price.book.id == entity_id:
+                raise ValueError(
+                    "El libro tiene precios y no se puede eliminar."
+                )
+        if self.__stocks.read_by_book(entity_id) is not None:
+            raise ValueError("El libro tiene stock y no se puede eliminar.")
 
 
-class ServicioStock:
+class PriceService(CrudService[Price]):
+    """Operaciones para precios, incluida la cotización en pesos."""
+
+    # Moneda en la que se buscan los precios para cotizarlos en pesos.
+    DOLLAR_CODE: str = "USD"
+
+    def validate(self, entity: Price) -> None:
+        """Impide cargar dos precios del mismo libro en la misma moneda."""
+        for existing in self.read_all():
+            same_book = existing.book.id == entity.book.id
+            same_currency = existing.currency.id == entity.currency.id
+            if same_book and same_currency and existing.id != entity.id:
+                raise ValueError(
+                    "El libro ya tiene un precio en "
+                    f"{entity.currency.code}."
+                )
+
+    def find_price(self, book_id: int, currency_code: str) -> Optional[Price]:
+        """Busca el precio de un libro en una moneda.
+
+        Args:
+            book_id (int): ID del libro.
+            currency_code (str): Código ISO de la moneda.
+
+        Returns:
+            Optional[Price]: El precio o None si no está cargado.
+        """
+        for price in self.read_all():
+            same_book = price.book.id == book_id
+            if same_book and price.currency.code == currency_code.upper():
+                return price
+        return None
+
+    def quote_in_pesos(self, book_id: int, rate: DollarRate) -> float:
+        """Cotiza en pesos el precio en dólares de un libro.
+
+        Args:
+            book_id (int): ID del libro.
+            rate (DollarRate): Cotización a usar (se toma el valor de venta).
+
+        Returns:
+            float: Precio en pesos, redondeado a dos decimales.
+
+        Raises:
+            ValueError: Si el libro no tiene precio en dólares.
+        """
+        price = self.find_price(book_id, self.DOLLAR_CODE)
+        if price is None:
+            raise ValueError("El libro no tiene precio en USD.")
+        return round(price.amount * rate.sell, 2)
+
+
+class StockService:
     """Coordina consultas, persistencia y movimientos de stock."""
 
-    def __init__(self, repositorio: IRepositorioStock) -> None:
-        """Inicializa el servicio con el repositorio de stock."""
-        self._repositorio = repositorio
+    def __init__(self, repository: IStockRepository) -> None:
+        """Inicializa el servicio con el repositorio de stock.
 
-    def crear(self, stock: Stock) -> Stock:
+        Args:
+            repository (IStockRepository): Repositorio de stock.
+        """
+        self.__repository: IStockRepository = repository
+
+    def create(self, stock: Stock) -> Stock:
         """Registra el stock inicial de un libro."""
-        return self._repositorio.crear(stock)
+        return self.__repository.create(stock)
 
-    def leer_por_libro(self, libro_id: int) -> Optional[Stock]:
+    def read_by_book(self, book_id: int) -> Optional[Stock]:
         """Busca el stock asociado a un libro."""
-        return self._repositorio.leer_por_libro(libro_id)
+        return self.__repository.read_by_book(book_id)
 
-    def actualizar(self, stock: Stock) -> Stock:
-        """Reemplaza el registro de stock de un libro."""
-        return self._repositorio.actualizar(stock)
+    def read_all(self) -> list[Stock]:
+        """Devuelve todo el stock registrado."""
+        return self.__repository.read_all()
 
-    def eliminar(self, libro_id: int) -> bool:
+    def set_quantity(self, book_id: int, quantity: int) -> Stock:
+        """Corrige la cantidad disponible de un libro.
+
+        Args:
+            book_id (int): ID del libro.
+            quantity (int): Nueva cantidad.
+
+        Returns:
+            Stock: El stock actualizado.
+        """
+        stock = self.__get_stock(book_id)
+        stock.quantity = quantity
+        return self.__repository.update(stock)
+
+    def delete(self, book_id: int) -> bool:
         """Elimina el registro de stock de un libro."""
-        return self._repositorio.eliminar(libro_id)
+        return self.__repository.delete(book_id)
 
-    def ingresar(self, libro_id: int, unidades: int) -> Stock:
-        """Incrementa el stock y persiste el nuevo valor."""
-        stock = self._obtener_stock(libro_id)
-        stock.ingresar(unidades)
-        return self._repositorio.actualizar(stock)
+    def add_units(self, book_id: int, units: int) -> Stock:
+        """Ingresa unidades y persiste el nuevo valor.
 
-    def retirar(self, libro_id: int, unidades: int) -> Stock:
-        """Descuenta unidades disponibles y persiste el nuevo valor."""
-        stock = self._obtener_stock(libro_id)
-        stock.retirar(unidades)
-        return self._repositorio.actualizar(stock)
+        Args:
+            book_id (int): ID del libro.
+            units (int): Unidades a ingresar.
 
-    def _obtener_stock(self, libro_id: int) -> Stock:
-        """Obtiene el stock o informa que el libro todavía no tiene registro."""
-        stock = self._repositorio.leer_por_libro(libro_id)
+        Returns:
+            Stock: El stock actualizado.
+        """
+        stock = self.__get_stock(book_id)
+        stock.add_units(units)
+        return self.__repository.update(stock)
+
+    def remove_units(self, book_id: int, units: int) -> Stock:
+        """Retira unidades disponibles y persiste el nuevo valor.
+
+        Args:
+            book_id (int): ID del libro.
+            units (int): Unidades a retirar.
+
+        Returns:
+            Stock: El stock actualizado.
+        """
+        stock = self.__get_stock(book_id)
+        stock.remove_units(units)
+        return self.__repository.update(stock)
+
+    def __get_stock(self, book_id: int) -> Stock:
+        """Obtiene el stock o informa que el libro no tiene registro."""
+        stock = self.__repository.read_by_book(book_id)
         if stock is None:
-            raise ValueError(f"No existe stock para el libro con ID {libro_id}.")
+            raise ValueError(f"No hay stock para el libro con ID {book_id}.")
         return stock
 
 
-class ServicioCotizacionDolar:
+class DollarRateService:
     """Coordina el CRUD y las consultas del histórico de cotizaciones."""
 
-    def __init__(self, repositorio: IRepositorioCotizacionDolar) -> None:
-        """Inicializa el servicio con el repositorio de cotizaciones."""
-        self._repositorio = repositorio
+    def __init__(self, repository: IDollarRateRepository) -> None:
+        """Inicializa el servicio con el repositorio de cotizaciones.
 
-    def crear(self, cotizacion: CotizacionDolar) -> CotizacionDolar:
+        Args:
+            repository (IDollarRateRepository): Repositorio de cotizaciones.
+        """
+        self.__repository: IDollarRateRepository = repository
+
+    def create(self, rate: DollarRate) -> DollarRate:
         """Registra una cotización nueva."""
-        return self._repositorio.crear(cotizacion)
+        return self.__repository.create(rate)
 
-    def leer_por_tipo_y_fecha(
-        self, tipo_id: int, fecha: datetime.date
-    ) -> Optional[CotizacionDolar]:
+    def read_by_type_and_date(
+        self, rate_type_id: int, date: datetime.date
+    ) -> Optional[DollarRate]:
         """Busca la cotización de un tipo en una fecha específica."""
-        return self._repositorio.leer_por_tipo_y_fecha(tipo_id, fecha)
+        return self.__repository.read_by_type_and_date(rate_type_id, date)
 
-    def leer_historico_por_tipo(self, tipo_id: int) -> List[CotizacionDolar]:
+    def read_history_by_type(self, rate_type_id: int) -> list[DollarRate]:
         """Devuelve el histórico cronológico de un tipo de cotización."""
-        return self._repositorio.leer_historico_por_tipo(tipo_id)
+        return self.__repository.read_history_by_type(rate_type_id)
 
-    def leer_ultima_por_tipo(self, tipo_id: int) -> Optional[CotizacionDolar]:
-        """Devuelve la cotización más reciente para un tipo, si existe."""
-        historico = self.leer_historico_por_tipo(tipo_id)
-        return historico[-1] if historico else None
+    def read_all(self) -> list[DollarRate]:
+        """Devuelve todas las cotizaciones registradas."""
+        return self.__repository.read_all()
 
-    def actualizar(self, cotizacion: CotizacionDolar) -> CotizacionDolar:
-        """Actualiza una cotización existente."""
-        return self._repositorio.actualizar(cotizacion)
+    def read_latest_by_type(self, rate_type_id: int) -> Optional[DollarRate]:
+        """Devuelve la cotización más reciente de un tipo, si existe."""
+        history = self.read_history_by_type(rate_type_id)
+        return history[-1] if history else None
 
-    def actualizar_valores(
+    def update_values(
         self,
-        tipo_id: int,
-        fecha: datetime.date,
-        compra: float,
-        venta: float,
-    ) -> CotizacionDolar:
-        """Valida y persiste los valores de una cotización existente."""
-        cotizacion = self.leer_por_tipo_y_fecha(tipo_id, fecha)
-        if cotizacion is None:
-            raise ValueError("No existe una cotización para ese tipo y fecha.")
-        cotizacion.actualizar_valores(compra, venta)
-        return self._repositorio.actualizar(cotizacion)
+        rate_type_id: int,
+        date: datetime.date,
+        buy: float,
+        sell: float,
+    ) -> DollarRate:
+        """Valida y persiste los valores de una cotización existente.
 
-    def eliminar(self, tipo_id: int, fecha: datetime.date) -> bool:
+        Args:
+            rate_type_id (int): ID del tipo de cotización.
+            date (datetime.date): Fecha de la cotización.
+            buy (float): Nuevo valor de compra.
+            sell (float): Nuevo valor de venta.
+
+        Returns:
+            DollarRate: La cotización actualizada.
+        """
+        rate = self.read_by_type_and_date(rate_type_id, date)
+        if rate is None:
+            raise ValueError("No existe una cotización para ese tipo y fecha.")
+        rate.update_values(buy, sell)
+        return self.__repository.update(rate)
+
+    def delete(self, rate_type_id: int, date: datetime.date) -> bool:
         """Elimina una cotización por su clave compuesta."""
-        return self._repositorio.eliminar(tipo_id, fecha)
+        return self.__repository.delete(rate_type_id, date)

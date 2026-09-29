@@ -1,4 +1,4 @@
-id,libro_id,moneda_id,monto
+id,book_id,currency_id,amount
 1,1,1,30900
 2,1,2,20.0
 3,2,1,44999

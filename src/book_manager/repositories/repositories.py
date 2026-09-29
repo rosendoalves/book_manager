@@ -1,36 +1,35 @@
-"""Repositorios responsables de la persistencia de las entidades en archivos CSV."""
+"""Repositorios responsables de la persistencia de las entidades en CSV."""
 
 import abc
 import csv
 import datetime
 from pathlib import Path
-from typing import Any, ClassVar, Dict, Generic, List, Optional, Tuple, TypeVar
+from typing import Any, Generic, Optional, TypeVar
 
 from book_manager.entities.entities import (
-    CotizacionDolar,
-    Editorial,
-    EntidadBase,
-    Genero,
-    Libro,
-    Moneda,
-    Precio,
+    BaseEntity,
+    Book,
+    Currency,
+    DollarRate,
+    ExchangeRateType,
+    Genre,
+    Price,
+    Publisher,
     Stock,
-    TipoCotizacion,
 )
 
-T = TypeVar("T", bound=EntidadBase)
-R = TypeVar("R", bound=EntidadBase)
+T = TypeVar("T", bound=BaseEntity)
 
 
-class IRepositorio(abc.ABC, Generic[T]):
-    """Interfaz para repositorios que manejan entidades con operaciones CRUD básicas."""
+class IRepository(abc.ABC, Generic[T]):
+    """Interfaz para repositorios de entidades con operaciones CRUD básicas."""
 
     @abc.abstractmethod
-    def crear(self, entidad: T) -> T:
+    def create(self, entity: T) -> T:
         """Crea una nueva entidad en el repositorio.
 
         Args:
-            entidad (T): La entidad a crear.
+            entity (T): La entidad a crear.
 
         Returns:
             T: La entidad creada.
@@ -40,7 +39,7 @@ class IRepositorio(abc.ABC, Generic[T]):
         """
 
     @abc.abstractmethod
-    def leer_por_id(self, id: int) -> Optional[T]:
+    def read_by_id(self, id: int) -> Optional[T]:
         """Lee una entidad del repositorio por su ID.
 
         Args:
@@ -51,19 +50,19 @@ class IRepositorio(abc.ABC, Generic[T]):
         """
 
     @abc.abstractmethod
-    def leer_todos(self) -> List[T]:
+    def read_all(self) -> list[T]:
         """Lee todas las entidades del repositorio.
 
         Returns:
-            List[T]: Una lista de todas las entidades.
+            list[T]: Una lista de todas las entidades.
         """
 
     @abc.abstractmethod
-    def actualizar(self, entidad: T) -> T:
+    def update(self, entity: T) -> T:
         """Actualiza una entidad existente en el repositorio.
 
         Args:
-            entidad (T): La entidad a actualizar (debe tener un ID existente).
+            entity (T): La entidad a actualizar (debe tener un ID existente).
 
         Returns:
             T: La entidad actualizada.
@@ -73,7 +72,7 @@ class IRepositorio(abc.ABC, Generic[T]):
         """
 
     @abc.abstractmethod
-    def eliminar(self, id: int) -> bool:
+    def delete(self, id: int) -> bool:
         """Elimina una entidad del repositorio por su ID.
 
         Args:
@@ -84,11 +83,11 @@ class IRepositorio(abc.ABC, Generic[T]):
         """
 
 
-class IRepositorioStock(abc.ABC):
+class IStockRepository(abc.ABC):
     """Interfaz para repositorios del tipo Stock."""
 
     @abc.abstractmethod
-    def crear(self, stock: Stock) -> Stock:
+    def create(self, stock: Stock) -> Stock:
         """Crea un nuevo registro de stock.
 
         Args:
@@ -98,26 +97,34 @@ class IRepositorioStock(abc.ABC):
             Stock: El objeto Stock creado.
 
         Raises:
-            ValueError: Si ya existe un registro de stock para el mismo libro.
+            ValueError: Si ya existe un registro de stock para el libro.
         """
 
     @abc.abstractmethod
-    def leer_por_libro(self, libro_id: int) -> Optional[Stock]:
+    def read_by_book(self, book_id: int) -> Optional[Stock]:
         """Lee un registro de stock por ID de libro.
 
         Args:
-            libro_id (int): El ID del libro asociado al stock.
+            book_id (int): El ID del libro asociado al stock.
 
         Returns:
-            Optional[Stock]: El objeto Stock si se encuentra, None en caso contrario.
+            Optional[Stock]: El stock si se encuentra, None en caso contrario.
         """
 
     @abc.abstractmethod
-    def actualizar(self, stock: Stock) -> Stock:
+    def read_all(self) -> list[Stock]:
+        """Lee todos los registros de stock.
+
+        Returns:
+            list[Stock]: Una lista con todo el stock.
+        """
+
+    @abc.abstractmethod
+    def update(self, stock: Stock) -> Stock:
         """Actualiza un registro de stock existente.
 
         Args:
-            stock (Stock): El objeto Stock a actualizar (debe tener un libro_id existente).
+            stock (Stock): El stock a actualizar (con un book_id existente).
 
         Returns:
             Stock: El objeto Stock actualizado.
@@ -127,397 +134,473 @@ class IRepositorioStock(abc.ABC):
         """
 
     @abc.abstractmethod
-    def eliminar(self, libro_id: int) -> bool:
+    def delete(self, book_id: int) -> bool:
         """Elimina un registro de stock por ID de libro.
 
         Args:
-            libro_id (int): El ID del libro asociado al stock a eliminar.
+            book_id (int): El ID del libro asociado al stock a eliminar.
 
         Returns:
             bool: True si el stock fue eliminado, False si no se encontró.
         """
 
 
-class IRepositorioCotizacionDolar(abc.ABC):
-    """Interfaz para repositorios del tipo RepositorioCotizacionDolar."""
+class IDollarRateRepository(abc.ABC):
+    """Interfaz para repositorios del tipo DollarRate."""
 
     @abc.abstractmethod
-    def crear(self, cotizacion: CotizacionDolar) -> CotizacionDolar:
-        """Crea una nueva cotización de dólar.
+    def create(self, rate: DollarRate) -> DollarRate:
+        """Crea una nueva cotización del dólar.
 
         Args:
-            cotizacion (CotizacionDolar): El objeto CotizacionDolar a crear.
+            rate (DollarRate): La cotización a crear.
 
         Returns:
-            CotizacionDolar: El objeto CotizacionDolar creado.
+            DollarRate: La cotización creada.
 
         Raises:
-            ValueError: Si ya existe una cotización para el mismo tipo y fecha.
+            ValueError: Si ya existe una cotización para el tipo y la fecha.
         """
 
     @abc.abstractmethod
-    def leer_por_tipo_y_fecha(
-        self, tipo_id: int, fecha: datetime.date
-    ) -> Optional[CotizacionDolar]:
-        """Lee una cotización de dólar por tipo y fecha.
+    def read_by_type_and_date(
+        self, rate_type_id: int, date: datetime.date
+    ) -> Optional[DollarRate]:
+        """Lee una cotización del dólar por tipo y fecha.
 
         Args:
-            tipo_id (int): El ID del tipo de cotización (e.g., 'Oficial', 'Blue').
-            fecha (datetime.date): La fecha de la cotización.
+            rate_type_id (int): El ID del tipo de cotización.
+            date (datetime.date): La fecha de la cotización.
 
         Returns:
-            Optional[CotizacionDolar]: La cotización si se encuentra, None en caso contrario.
+            Optional[DollarRate]: La cotización o None si no existe.
         """
 
     @abc.abstractmethod
-    def leer_historico_por_tipo(self, tipo_id: int) -> List[CotizacionDolar]:
+    def read_history_by_type(self, rate_type_id: int) -> list[DollarRate]:
         """Lee el histórico de cotizaciones para un tipo específico.
 
         Args:
-            tipo_id (int): El ID del tipo de cotización.
+            rate_type_id (int): El ID del tipo de cotización.
 
         Returns:
-            List[CotizacionDolar]: Una lista de cotizaciones históricas para el tipo dado.
+            list[DollarRate]: Las cotizaciones del tipo, por fecha.
         """
 
     @abc.abstractmethod
-    def actualizar(self, cotizacion: CotizacionDolar) -> CotizacionDolar:
-        """Actualiza una cotización de dólar existente.
-
-        Args:
-            cotizacion (CotizacionDolar): El objeto CotizacionDolar a actualizar.
+    def read_all(self) -> list[DollarRate]:
+        """Lee todas las cotizaciones.
 
         Returns:
-            CotizacionDolar: El objeto CotizacionDolar actualizado.
+            list[DollarRate]: Todas las cotizaciones registradas.
         """
 
     @abc.abstractmethod
-    def eliminar(self, tipo_id: int, fecha: datetime.date) -> bool:
-        """Elimina una cotización de dólar por tipo y fecha.
+    def update(self, rate: DollarRate) -> DollarRate:
+        """Actualiza una cotización del dólar existente.
 
         Args:
-            tipo_id (int): El ID del tipo de cotización.
-            fecha (datetime.date): La fecha de la cotización a eliminar.
+            rate (DollarRate): La cotización a actualizar.
 
         Returns:
-            bool: True si la cotización fue eliminada, False si no se encontró.
+            DollarRate: La cotización actualizada.
+        """
+
+    @abc.abstractmethod
+    def delete(self, rate_type_id: int, date: datetime.date) -> bool:
+        """Elimina una cotización del dólar por tipo y fecha.
+
+        Args:
+            rate_type_id (int): El ID del tipo de cotización.
+            date (datetime.date): La fecha de la cotización a eliminar.
+
+        Returns:
+            bool: True si la cotización fue eliminada, False si no existía.
         """
 
 
-class ArchivoCsv:
+class CsvFile:
     """Lee y escribe un archivo CSV con encabezados fijos."""
 
-    def __init__(self, ruta: Path, campos: List[str]) -> None:
-        """Guarda la ruta del archivo y los nombres de sus columnas."""
-        self._ruta = Path(ruta)
-        self._campos = campos
+    def __init__(self, path: Path, fields: list[str]) -> None:
+        """Guarda la ruta del archivo y los nombres de sus columnas.
 
-    @property
-    def ruta(self) -> Path:
-        """Ruta del archivo CSV."""
-        return self._ruta
+        Args:
+            path (Path): Ruta del archivo CSV.
+            fields (list[str]): Encabezados de las columnas.
+        """
+        self.__path: Path = Path(path)
+        self.__fields: list[str] = fields
 
-    def leer(self) -> List[Dict[str, str]]:
-        """Devuelve las filas del archivo; si todavía no existe, una lista vacía."""
-        if not self._ruta.exists():
+    def read(self) -> list[dict[str, str]]:
+        """Devuelve las filas del archivo, o una lista vacía si no existe."""
+        if not self.__path.exists():
             return []
-        with self._ruta.open(encoding="utf-8", newline="") as archivo:
-            return list(csv.DictReader(archivo))
+        with self.__path.open(encoding="utf-8", newline="") as file:
+            return list(csv.DictReader(file))
 
-    def escribir(self, filas: List[Dict[str, Any]]) -> None:
-        """Reescribe el archivo completo con las filas indicadas."""
-        self._ruta.parent.mkdir(parents=True, exist_ok=True)
-        with self._ruta.open("w", encoding="utf-8", newline="") as archivo:
-            escritor = csv.DictWriter(archivo, fieldnames=self._campos)
-            escritor.writeheader()
-            escritor.writerows(filas)
+    def write(self, rows: list[dict[str, Any]]) -> None:
+        """Reescribe el archivo completo con las filas indicadas.
 
-
-def _obtener_relacion(repositorio: IRepositorio[R], id: int, nombre: str) -> R:
-    """Busca una entidad relacionada por ID y falla si no existe."""
-    entidad = repositorio.leer_por_id(id)
-    if entidad is None:
-        raise ValueError(f"No existe {nombre} con ID {id}.")
-    return entidad
+        Args:
+            rows (list[dict[str, Any]]): Filas a guardar.
+        """
+        self.__path.parent.mkdir(parents=True, exist_ok=True)
+        with self.__path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.DictWriter(
+                file, fieldnames=self.__fields, lineterminator="\n"
+            )
+            writer.writeheader()
+            writer.writerows(rows)
 
 
-class RepositorioCsv(IRepositorio[T]):
-    """Repositorio genérico que mantiene las entidades en memoria y las persiste en CSV."""
+def _get_related(repository: IRepository[T], id: int, name: str) -> T:
+    """Busca una entidad relacionada por ID y falla si no existe.
 
-    CAMPOS: ClassVar[List[str]] = []
+    Args:
+        repository (IRepository[T]): Repositorio donde buscar.
+        id (int): ID de la entidad relacionada.
+        name (str): Nombre de la entidad, usado en el mensaje de error.
 
-    def __init__(self, ruta: Path) -> None:
-        """Carga en memoria las entidades existentes en el archivo CSV."""
-        self._archivo = ArchivoCsv(ruta, self.CAMPOS)
-        self._entidades: Dict[int, T] = {}
-        for fila in self._archivo.leer():
-            entidad = self._desde_fila(fila)
-            self._entidades[entidad.id] = entidad
+    Returns:
+        T: La entidad encontrada.
+
+    Raises:
+        ValueError: Si no existe una entidad con ese ID.
+    """
+    entity = repository.read_by_id(id)
+    if entity is None:
+        raise ValueError(f"No existe {name} con ID {id}.")
+    return entity
+
+
+class CsvRepository(IRepository[T]):
+    """Repositorio genérico que guarda las entidades en memoria y en CSV."""
+
+    # Encabezados del CSV; cada subclase define los suyos.
+    FIELDS: list[str] = []
+
+    def __init__(self, path: Path) -> None:
+        """Carga en memoria las entidades existentes en el archivo CSV.
+
+        Args:
+            path (Path): Ruta del archivo CSV.
+        """
+        self.__file: CsvFile = CsvFile(path, self.FIELDS)
+        self.__entities: dict[int, T] = {}
+        for row in self.__file.read():
+            entity = self._from_row(row)
+            self.__entities[entity.id] = entity
 
     @abc.abstractmethod
-    def _desde_fila(self, fila: Dict[str, str]) -> T:
-        """Construye una entidad a partir de una fila del CSV."""
+    def _from_row(self, row: dict[str, str]) -> T:
+        """Construye una entidad a partir de una fila del CSV.
 
-    def _guardar(self) -> None:
+        Args:
+            row (dict[str, str]): Fila leída del archivo.
+
+        Returns:
+            T: La entidad construida.
+        """
+
+    def __save(self) -> None:
         """Persiste todas las entidades en el archivo CSV."""
-        self._archivo.escribir(
-            [entidad.a_diccionario() for entidad in self._entidades.values()]
-        )
+        self.__file.write([entity.to_dict() for entity in self.read_all()])
 
-    def siguiente_id(self) -> int:
-        """Devuelve el próximo ID libre para una nueva entidad."""
-        return max(self._entidades, default=0) + 1
-
-    def crear(self, entidad: T) -> T:
+    def create(self, entity: T) -> T:
         """Agrega la entidad si su ID no existe y la persiste."""
-        if entidad.id in self._entidades:
-            raise ValueError(f"Ya existe un registro con ID {entidad.id}.")
-        self._entidades[entidad.id] = entidad
-        self._guardar()
-        return entidad
+        if entity.id in self.__entities:
+            raise ValueError(f"Ya existe un registro con ID {entity.id}.")
+        self.__entities[entity.id] = entity
+        self.__save()
+        return entity
 
-    def leer_por_id(self, id: int) -> Optional[T]:
+    def read_by_id(self, id: int) -> Optional[T]:
         """Devuelve la entidad con ese ID o None."""
-        return self._entidades.get(id)
+        return self.__entities.get(id)
 
-    def leer_todos(self) -> List[T]:
+    def read_all(self) -> list[T]:
         """Devuelve todas las entidades ordenadas por ID."""
-        return [self._entidades[clave] for clave in sorted(self._entidades)]
+        return [self.__entities[key] for key in sorted(self.__entities)]
 
-    def actualizar(self, entidad: T) -> T:
-        """Reemplaza la entidad existente con el mismo ID y persiste el cambio."""
-        if entidad.id not in self._entidades:
-            raise ValueError(f"No existe un registro con ID {entidad.id}.")
-        self._entidades[entidad.id] = entidad
-        self._guardar()
-        return entidad
+    def update(self, entity: T) -> T:
+        """Reemplaza la entidad con el mismo ID y persiste el cambio."""
+        if entity.id not in self.__entities:
+            raise ValueError(f"No existe un registro con ID {entity.id}.")
+        self.__entities[entity.id] = entity
+        self.__save()
+        return entity
 
-    def eliminar(self, id: int) -> bool:
+    def delete(self, id: int) -> bool:
         """Elimina la entidad con ese ID y persiste el cambio."""
-        if self._entidades.pop(id, None) is None:
+        if id not in self.__entities:
             return False
-        self._guardar()
+        del self.__entities[id]
+        self.__save()
         return True
 
 
-class RepositorioGenero(RepositorioCsv[Genero]):
-    """Persistencia de géneros literarios."""
+class GenreRepository(CsvRepository[Genre]):
+    """Persistencia de géneros."""
 
-    CAMPOS = ["id", "nombre", "descripcion"]
+    FIELDS = ["id", "name", "description"]
 
-    def _desde_fila(self, fila: Dict[str, str]) -> Genero:
-        """Construye un Genero desde una fila del CSV."""
-        return Genero(int(fila["id"]), fila["nombre"], fila["descripcion"])
+    def _from_row(self, row: dict[str, str]) -> Genre:
+        """Construye un Genre desde una fila del CSV."""
+        return Genre(int(row["id"]), row["name"], row["description"])
 
 
-class RepositorioEditorial(RepositorioCsv[Editorial]):
+class PublisherRepository(CsvRepository[Publisher]):
     """Persistencia de editoriales."""
 
-    CAMPOS = ["id", "nombre", "pais", "contacto"]
+    FIELDS = ["id", "name", "country", "contact"]
 
-    def _desde_fila(self, fila: Dict[str, str]) -> Editorial:
-        """Construye una Editorial desde una fila del CSV."""
-        return Editorial(int(fila["id"]), fila["nombre"], fila["pais"], fila["contacto"])
+    def _from_row(self, row: dict[str, str]) -> Publisher:
+        """Construye un Publisher desde una fila del CSV."""
+        return Publisher(
+            int(row["id"]), row["name"], row["country"], row["contact"]
+        )
 
 
-class RepositorioMoneda(RepositorioCsv[Moneda]):
+class CurrencyRepository(CsvRepository[Currency]):
     """Persistencia de monedas."""
 
-    CAMPOS = ["id", "codigo", "nombre", "simbolo"]
+    FIELDS = ["id", "code", "name", "symbol"]
 
-    def _desde_fila(self, fila: Dict[str, str]) -> Moneda:
-        """Construye una Moneda desde una fila del CSV."""
-        return Moneda(int(fila["id"]), fila["codigo"], fila["nombre"], fila["simbolo"])
-
-
-class RepositorioTipoCotizacion(RepositorioCsv[TipoCotizacion]):
-    """Persistencia de tipos de cotización del dólar."""
-
-    CAMPOS = ["id", "nombre", "descripcion"]
-
-    def _desde_fila(self, fila: Dict[str, str]) -> TipoCotizacion:
-        """Construye un TipoCotizacion desde una fila del CSV."""
-        return TipoCotizacion(int(fila["id"]), fila["nombre"], fila["descripcion"])
+    def _from_row(self, row: dict[str, str]) -> Currency:
+        """Construye un Currency desde una fila del CSV."""
+        return Currency(
+            int(row["id"]), row["code"], row["name"], row["symbol"]
+        )
 
 
-class RepositorioLibro(RepositorioCsv[Libro]):
+class ExchangeRateTypeRepository(CsvRepository[ExchangeRateType]):
+    """Persistencia de tipos de cotización."""
+
+    FIELDS = ["id", "name", "description"]
+
+    def _from_row(self, row: dict[str, str]) -> ExchangeRateType:
+        """Construye un ExchangeRateType desde una fila del CSV."""
+        return ExchangeRateType(
+            int(row["id"]), row["name"], row["description"]
+        )
+
+
+class BookRepository(CsvRepository[Book]):
     """Persistencia de libros, resolviendo su editorial y su género."""
 
-    CAMPOS = [
+    FIELDS = [
         "id",
         "isbn",
-        "titulo",
-        "autor",
-        "anio_publicacion",
-        "editorial_id",
-        "genero_id",
+        "title",
+        "author",
+        "publication_year",
+        "publisher_id",
+        "genre_id",
     ]
 
     def __init__(
         self,
-        ruta: Path,
-        repo_editorial: IRepositorio[Editorial],
-        repo_genero: IRepositorio[Genero],
+        path: Path,
+        publisher_repository: IRepository[Publisher],
+        genre_repository: IRepository[Genre],
     ) -> None:
-        """Recibe los repositorios necesarios para reconstruir las relaciones."""
-        self._repo_editorial = repo_editorial
-        self._repo_genero = repo_genero
-        super().__init__(ruta)
+        """Recibe los repositorios necesarios para armar las relaciones.
 
-    def _desde_fila(self, fila: Dict[str, str]) -> Libro:
-        """Construye un Libro desde una fila del CSV."""
-        return Libro(
-            int(fila["id"]),
-            fila["isbn"],
-            fila["titulo"],
-            fila["autor"],
-            int(fila["anio_publicacion"]),
-            _obtener_relacion(self._repo_editorial, int(fila["editorial_id"]), "editorial"),
-            _obtener_relacion(self._repo_genero, int(fila["genero_id"]), "género"),
+        Args:
+            path (Path): Ruta del archivo CSV.
+            publisher_repository (IRepository[Publisher]): Editoriales.
+            genre_repository (IRepository[Genre]): Géneros.
+        """
+        self.__publishers: IRepository[Publisher] = publisher_repository
+        self.__genres: IRepository[Genre] = genre_repository
+        super().__init__(path)
+
+    def _from_row(self, row: dict[str, str]) -> Book:
+        """Construye un Book desde una fila del CSV."""
+        return Book(
+            int(row["id"]),
+            row["isbn"],
+            row["title"],
+            row["author"],
+            int(row["publication_year"]),
+            _get_related(
+                self.__publishers, int(row["publisher_id"]), "editorial"
+            ),
+            _get_related(self.__genres, int(row["genre_id"]), "género"),
         )
 
 
-class RepositorioPrecio(RepositorioCsv[Precio]):
+class PriceRepository(CsvRepository[Price]):
     """Persistencia de precios, resolviendo su libro y su moneda."""
 
-    CAMPOS = ["id", "libro_id", "moneda_id", "monto"]
+    FIELDS = ["id", "book_id", "currency_id", "amount"]
 
     def __init__(
         self,
-        ruta: Path,
-        repo_libro: IRepositorio[Libro],
-        repo_moneda: IRepositorio[Moneda],
+        path: Path,
+        book_repository: IRepository[Book],
+        currency_repository: IRepository[Currency],
     ) -> None:
-        """Recibe los repositorios necesarios para reconstruir las relaciones."""
-        self._repo_libro = repo_libro
-        self._repo_moneda = repo_moneda
-        super().__init__(ruta)
+        """Recibe los repositorios necesarios para armar las relaciones.
 
-    def _desde_fila(self, fila: Dict[str, str]) -> Precio:
-        """Construye un Precio desde una fila del CSV."""
-        return Precio(
-            int(fila["id"]),
-            _obtener_relacion(self._repo_libro, int(fila["libro_id"]), "libro"),
-            _obtener_relacion(self._repo_moneda, int(fila["moneda_id"]), "moneda"),
-            float(fila["monto"]),
+        Args:
+            path (Path): Ruta del archivo CSV.
+            book_repository (IRepository[Book]): Libros.
+            currency_repository (IRepository[Currency]): Monedas.
+        """
+        self.__books: IRepository[Book] = book_repository
+        self.__currencies: IRepository[Currency] = currency_repository
+        super().__init__(path)
+
+    def _from_row(self, row: dict[str, str]) -> Price:
+        """Construye un Price desde una fila del CSV."""
+        return Price(
+            int(row["id"]),
+            _get_related(self.__books, int(row["book_id"]), "libro"),
+            _get_related(
+                self.__currencies, int(row["currency_id"]), "moneda"
+            ),
+            float(row["amount"]),
         )
 
 
-class RepositorioStock(IRepositorioStock):
+class StockRepository(IStockRepository):
     """Persistencia del stock, identificado por el ID del libro."""
 
-    CAMPOS: ClassVar[List[str]] = ["libro_id", "cantidad"]
+    FIELDS: list[str] = ["book_id", "quantity"]
 
-    def __init__(self, ruta: Path, repo_libro: IRepositorio[Libro]) -> None:
-        """Carga el stock existente resolviendo cada libro."""
-        self._archivo = ArchivoCsv(ruta, self.CAMPOS)
-        self._stocks: Dict[int, Stock] = {}
-        for fila in self._archivo.leer():
-            libro = _obtener_relacion(repo_libro, int(fila["libro_id"]), "libro")
-            self._stocks[libro.id] = Stock(libro, int(fila["cantidad"]))
+    def __init__(self, path: Path, book_repository: IRepository[Book]) -> None:
+        """Carga el stock existente resolviendo cada libro.
 
-    def _guardar(self) -> None:
+        Args:
+            path (Path): Ruta del archivo CSV.
+            book_repository (IRepository[Book]): Libros.
+        """
+        self.__file: CsvFile = CsvFile(path, self.FIELDS)
+        self.__stocks: dict[int, Stock] = {}
+        for row in self.__file.read():
+            book = _get_related(book_repository, int(row["book_id"]), "libro")
+            self.__stocks[book.id] = Stock(book, int(row["quantity"]))
+
+    def __save(self) -> None:
         """Persiste todo el stock en el archivo CSV."""
-        self._archivo.escribir([stock.a_diccionario() for stock in self._stocks.values()])
+        self.__file.write([stock.to_dict() for stock in self.read_all()])
 
-    def crear(self, stock: Stock) -> Stock:
+    def create(self, stock: Stock) -> Stock:
         """Agrega el stock de un libro si todavía no tiene uno."""
-        if stock.libro_id in self._stocks:
-            raise ValueError(f"Ya existe stock para el libro con ID {stock.libro_id}.")
-        self._stocks[stock.libro_id] = stock
-        self._guardar()
+        if stock.book_id in self.__stocks:
+            raise ValueError(
+                f"El libro con ID {stock.book_id} ya tiene stock."
+            )
+        self.__stocks[stock.book_id] = stock
+        self.__save()
         return stock
 
-    def leer_por_libro(self, libro_id: int) -> Optional[Stock]:
+    def read_by_book(self, book_id: int) -> Optional[Stock]:
         """Devuelve el stock del libro o None."""
-        return self._stocks.get(libro_id)
+        return self.__stocks.get(book_id)
 
-    def leer_todos(self) -> List[Stock]:
+    def read_all(self) -> list[Stock]:
         """Devuelve todo el stock ordenado por ID de libro."""
-        return [self._stocks[clave] for clave in sorted(self._stocks)]
+        return [self.__stocks[key] for key in sorted(self.__stocks)]
 
-    def actualizar(self, stock: Stock) -> Stock:
+    def update(self, stock: Stock) -> Stock:
         """Reemplaza el stock existente del libro y persiste el cambio."""
-        if stock.libro_id not in self._stocks:
-            raise ValueError(f"No existe stock para el libro con ID {stock.libro_id}.")
-        self._stocks[stock.libro_id] = stock
-        self._guardar()
+        if stock.book_id not in self.__stocks:
+            raise ValueError(
+                f"No hay stock para el libro con ID {stock.book_id}."
+            )
+        self.__stocks[stock.book_id] = stock
+        self.__save()
         return stock
 
-    def eliminar(self, libro_id: int) -> bool:
+    def delete(self, book_id: int) -> bool:
         """Elimina el stock del libro y persiste el cambio."""
-        if self._stocks.pop(libro_id, None) is None:
+        if book_id not in self.__stocks:
             return False
-        self._guardar()
+        del self.__stocks[book_id]
+        self.__save()
         return True
 
 
-class RepositorioCotizacionDolar(IRepositorioCotizacionDolar):
-    """Persistencia del histórico de cotizaciones, identificadas por tipo y fecha."""
+class DollarRateRepository(IDollarRateRepository):
+    """Persistencia del histórico de cotizaciones, por tipo y fecha."""
 
-    CAMPOS: ClassVar[List[str]] = ["tipo_id", "fecha", "compra", "venta"]
+    FIELDS: list[str] = ["rate_type_id", "date", "buy", "sell"]
 
-    def __init__(self, ruta: Path, repo_tipo: IRepositorio[TipoCotizacion]) -> None:
-        """Carga las cotizaciones existentes resolviendo cada tipo."""
-        self._archivo = ArchivoCsv(ruta, self.CAMPOS)
-        self._cotizaciones: Dict[Tuple[int, datetime.date], CotizacionDolar] = {}
-        for fila in self._archivo.leer():
-            tipo = _obtener_relacion(repo_tipo, int(fila["tipo_id"]), "tipo de cotización")
-            cotizacion = CotizacionDolar(
-                tipo,
-                datetime.date.fromisoformat(fila["fecha"]),
-                float(fila["compra"]),
-                float(fila["venta"]),
+    def __init__(
+        self, path: Path, type_repository: IRepository[ExchangeRateType]
+    ) -> None:
+        """Carga las cotizaciones existentes resolviendo cada tipo.
+
+        Args:
+            path (Path): Ruta del archivo CSV.
+            type_repository (IRepository[ExchangeRateType]): Tipos.
+        """
+        self.__file: CsvFile = CsvFile(path, self.FIELDS)
+        self.__rates: dict[tuple[int, datetime.date], DollarRate] = {}
+        for row in self.__file.read():
+            rate_type = _get_related(
+                type_repository, int(row["rate_type_id"]), "tipo de cotización"
             )
-            self._cotizaciones[(cotizacion.tipo_id, cotizacion.fecha)] = cotizacion
+            rate = DollarRate(
+                rate_type,
+                datetime.date.fromisoformat(row["date"]),
+                float(row["buy"]),
+                float(row["sell"]),
+            )
+            self.__rates[(rate.rate_type_id, rate.date)] = rate
 
-    def _guardar(self) -> None:
+    def __save(self) -> None:
         """Persiste todas las cotizaciones ordenadas por fecha y tipo."""
-        self._archivo.escribir(
-            [cotizacion.a_diccionario() for cotizacion in self.leer_todos()]
-        )
+        self.__file.write([rate.to_dict() for rate in self.read_all()])
 
-    def crear(self, cotizacion: CotizacionDolar) -> CotizacionDolar:
+    def create(self, rate: DollarRate) -> DollarRate:
         """Agrega la cotización si no existe otra del mismo tipo y fecha."""
-        clave = (cotizacion.tipo_id, cotizacion.fecha)
-        if clave in self._cotizaciones:
+        key = (rate.rate_type_id, rate.date)
+        if key in self.__rates:
             raise ValueError("Ya existe una cotización para ese tipo y fecha.")
-        self._cotizaciones[clave] = cotizacion
-        self._guardar()
-        return cotizacion
+        self.__rates[key] = rate
+        self.__save()
+        return rate
 
-    def leer_por_tipo_y_fecha(
-        self, tipo_id: int, fecha: datetime.date
-    ) -> Optional[CotizacionDolar]:
+    def read_by_type_and_date(
+        self, rate_type_id: int, date: datetime.date
+    ) -> Optional[DollarRate]:
         """Devuelve la cotización del tipo y fecha indicados o None."""
-        return self._cotizaciones.get((tipo_id, fecha))
+        return self.__rates.get((rate_type_id, date))
 
-    def leer_historico_por_tipo(self, tipo_id: int) -> List[CotizacionDolar]:
+    def read_history_by_type(self, rate_type_id: int) -> list[DollarRate]:
         """Devuelve las cotizaciones de un tipo ordenadas por fecha."""
-        return sorted(
-            (c for c in self._cotizaciones.values() if c.tipo_id == tipo_id),
-            key=lambda cotizacion: cotizacion.fecha,
-        )
+        history = [
+            rate
+            for rate in self.__rates.values()
+            if rate.rate_type_id == rate_type_id
+        ]
+        return sorted(history, key=lambda rate: rate.date)
 
-    def leer_todos(self) -> List[CotizacionDolar]:
+    def read_all(self) -> list[DollarRate]:
         """Devuelve todas las cotizaciones ordenadas por fecha y tipo."""
         return sorted(
-            self._cotizaciones.values(),
-            key=lambda cotizacion: (cotizacion.fecha, cotizacion.tipo_id),
+            self.__rates.values(),
+            key=lambda rate: (rate.date, rate.rate_type_id),
         )
 
-    def actualizar(self, cotizacion: CotizacionDolar) -> CotizacionDolar:
+    def update(self, rate: DollarRate) -> DollarRate:
         """Reemplaza la cotización existente del mismo tipo y fecha."""
-        clave = (cotizacion.tipo_id, cotizacion.fecha)
-        if clave not in self._cotizaciones:
+        key = (rate.rate_type_id, rate.date)
+        if key not in self.__rates:
             raise ValueError("No existe una cotización para ese tipo y fecha.")
-        self._cotizaciones[clave] = cotizacion
-        self._guardar()
-        return cotizacion
+        self.__rates[key] = rate
+        self.__save()
+        return rate
 
-    def eliminar(self, tipo_id: int, fecha: datetime.date) -> bool:
+    def delete(self, rate_type_id: int, date: datetime.date) -> bool:
         """Elimina la cotización del tipo y fecha indicados."""
-        if self._cotizaciones.pop((tipo_id, fecha), None) is None:
+        key = (rate_type_id, date)
+        if key not in self.__rates:
             return False
-        self._guardar()
+        del self.__rates[key]
+        self.__save()
         return True

@@ -1,4 +1,4 @@
-id,nombre,descripcion
+id,name,description
 1,Oficial (DolarAPI),https://dolarapi.com/v1/dolares/oficial; 2026-09-28 18:00 UTC
 2,Blue (DolarAPI),https://dolarapi.com/v1/dolares/blue; 2026-09-28 20:58 UTC
 3,Bolsa o MEP (DolarAPI),https://dolarapi.com/v1/dolares/bolsa; 2026-09-28 20:58 UTC
@@ -6,6 +6,6 @@ id,nombre,descripcion
 5,Mayorista (DolarAPI),https://dolarapi.com/v1/dolares/mayorista; 2026-09-28 16:17 UTC
 6,Cripto (DolarAPI),https://dolarapi.com/v1/dolares/cripto; 2026-09-28 20:58 UTC
 7,Tarjeta (DolarAPI),https://dolarapi.com/v1/dolares/tarjeta; 2026-09-28 18:00 UTC
-8,Oficial billete (BNA),https://www.bna.com.ar/Personas; actualizacion visible 17:01 hora local
+8,Oficial billete (BNA),https://www.bna.com.ar/Personas; visible update 17:01 local time
 9,Oficial (Bluelytics),https://api.bluelytics.com.ar/v2/latest; 2026-09-28 19:45 UTC-3
 10,Blue (Bluelytics),https://api.bluelytics.com.ar/v2/latest; 2026-09-28 19:45 UTC-3

@@ -1,15 +1,25 @@
 # Changelog
 
+## [Ejercicio 7]
+- Se implementa main.py como punto de entrada de la aplicación.
+- Se inicializan los repositorios en orden de dependencias, se conectan con sus servicios y se lanza la consola.
+- Se permite elegir el directorio de datos y crear CSV de precarga faltantes sin sobrescribir los existentes.
+- Se traducen al inglés los identificadores del código, los nombres de los archivos CSV y sus encabezados (por ejemplo, EntidadBase pasa a ser BaseEntity y libros.csv pasa a ser books.csv). Los mensajes de la consola, los docstrings y los comentarios siguen en español.
+- Se agregan reglas a los servicios: no se puede eliminar un registro que otro usa, el código de moneda es único y un libro tiene un solo precio por moneda.
+- Al modificar un registro se actualiza el objeto existente, para que las entidades que lo referencian vean el cambio.
+- Se divide la consola en una clase de menú por entidad y se agrega la cotización de un libro en pesos.
+- Se eliminan métodos que no se usaban y se simplifican validaciones.
+
 ## [Ejercicio 6]
-- Se implementa una interfaz interactiva de consola con menus CRUD para las ocho entidades.
-- Se agregan formularios para crear y modificar registros, incluyendo la seleccion de relaciones entre libros, editoriales, generos, precios y monedas.
+- Se implementa una interfaz interactiva de consola con menús CRUD para las ocho entidades.
+- Se agregan formularios para crear y modificar registros, incluyendo la selección de relaciones entre libros, editoriales, géneros, precios y monedas.
 - Se gestionan Stock por libro y CotizacionDolar por tipo y fecha.
 
 ## [Ejercicio 5]
-- Se reemplazan los libros ficticios por productos, ISBN, editoriales, categorias y precios observados en [Cuspide](https://cuspide.com/100-mas-vendidos) el 2026-09-28.
-- Se cargan los precios ARS y las equivalencias U$s publicadas por Cuspide; el stock 1/0 representa disponibilidad visible, no unidades exactas.
-- Se registran diez cotizaciones capturadas el 2026-09-28 desde [DolarAPI](https://dolarapi.com/v1/dolares), [BNA](https://www.bna.com.ar/Personas) y [Bluelytics](https://api.bluelytics.com.ar/v2/latest), con su fuente en la descripcion del tipo.
-- Se conservan diez monedas de referencia para el sistema; las fichas de Cuspide usan ARS y USD.
+- Se reemplazan los libros ficticios por productos, ISBN, editoriales, categorías y precios observados en [Cúspide](https://cuspide.com/100-mas-vendidos) el 2026-09-28.
+- Se cargan los precios ARS y las equivalencias U$s publicadas por Cúspide; el stock 1/0 representa disponibilidad visible, no unidades exactas.
+- Se registran diez cotizaciones capturadas el 2026-09-28 desde [DolarAPI](https://dolarapi.com/v1/dolares), [BNA](https://www.bna.com.ar/Personas) y [Bluelytics](https://api.bluelytics.com.ar/v2/latest), con su fuente en la descripción del tipo.
+- Se conservan diez monedas de referencia para el sistema; las fichas de Cúspide usan ARS y USD.
 
 ## [Ejercicio 4]
 - Se implementa una capa de servicios para coordinar la lógica de negocio con los repositorios.

@@ -1,426 +1,583 @@
-"""Interfaz interactiva de consola para administrar el catalogo."""
+"""Interfaz interactiva de consola para administrar el catálogo."""
 
+import abc
 import datetime
-from typing import Callable, Iterable, List, Tuple, TypeVar
+from typing import Generic, Iterable, TypeVar
 
 from book_manager.entities.entities import (
-	CotizacionDolar,
-	Editorial,
-	EntidadBase,
-	Genero,
-	Libro,
-	Moneda,
-	Precio,
-	Stock,
-	TipoCotizacion,
+    BaseEntity,
+    Book,
+    Currency,
+    DollarRate,
+    ExchangeRateType,
+    Genre,
+    Price,
+    Publisher,
+    Stock,
 )
 from book_manager.services.services import (
-	ServicioCotizacionDolar,
-	ServicioCRUD,
-	ServicioEditorial,
-	ServicioGenero,
-	ServicioLibro,
-	ServicioMoneda,
-	ServicioPrecio,
-	ServicioStock,
-	ServicioTipoCotizacion,
+    BookService,
+    CrudService,
+    CurrencyService,
+    DollarRateService,
+    ExchangeRateTypeService,
+    GenreService,
+    PriceService,
+    PublisherService,
+    StockService,
 )
 
-EntidadT = TypeVar("EntidadT", bound=EntidadBase)
+T = TypeVar("T", bound=BaseEntity)
 
 
-def _siguiente_id(servicio: ServicioCRUD[EntidadT]) -> int:
-	"""Calcula un ID nuevo a partir de los registros existentes."""
-	return max((entidad.id for entidad in servicio.leer_todos()), default=0) + 1
+def ask_text(message: str, allow_empty: bool = False) -> str:
+    """Pide un texto por consola.
+
+    Args:
+        message (str): Mensaje que se muestra al usuario.
+        allow_empty (bool): Si es True, acepta una respuesta vacía.
+
+    Returns:
+        str: El texto ingresado, sin espacios en los extremos.
+
+    Raises:
+        ValueError: Si el texto está vacío y no se permite.
+    """
+    value = input(message).strip()
+    if not value and not allow_empty:
+        raise ValueError("El valor no puede estar vacío.")
+    return value
 
 
-class Consola:
-	"""Presenta menus CRUD y delega las operaciones a los servicios."""
+def ask_int(message: str) -> int:
+    """Pide un número entero y repite la pregunta hasta que sea válido.
 
-	def __init__(
-		self,
-		servicio_genero: ServicioGenero,
-		servicio_editorial: ServicioEditorial,
-		servicio_moneda: ServicioMoneda,
-		servicio_tipo_cotizacion: ServicioTipoCotizacion,
-		servicio_libro: ServicioLibro,
-		servicio_precio: ServicioPrecio,
-		servicio_stock: ServicioStock,
-		servicio_cotizacion: ServicioCotizacionDolar,
-	) -> None:
-		"""Recibe los servicios que necesita la interfaz."""
-		self._generos = servicio_genero
-		self._editoriales = servicio_editorial
-		self._monedas = servicio_moneda
-		self._tipos_cotizacion = servicio_tipo_cotizacion
-		self._libros = servicio_libro
-		self._precios = servicio_precio
-		self._stocks = servicio_stock
-		self._cotizaciones = servicio_cotizacion
-		self._opciones: List[Tuple[str, Callable[[], None]]] = [
-			(
-				"Generos",
-				lambda: self._menu_crud_por_id(
-					"Generos", self._generos, self._nuevo_genero, self._editar_genero
-				),
-			),
-			(
-				"Editoriales",
-				lambda: self._menu_crud_por_id(
-					"Editoriales",
-					self._editoriales,
-					self._nueva_editorial,
-					self._editar_editorial,
-				),
-			),
-			(
-				"Monedas",
-				lambda: self._menu_crud_por_id(
-					"Monedas", self._monedas, self._nueva_moneda, self._editar_moneda
-				),
-			),
-			(
-				"Tipos de cotizacion",
-				lambda: self._menu_crud_por_id(
-					"Tipos de cotizacion",
-					self._tipos_cotizacion,
-					self._nuevo_tipo_cotizacion,
-					self._editar_tipo_cotizacion,
-				),
-			),
-			(
-				"Libros",
-				lambda: self._menu_crud_por_id(
-					"Libros", self._libros, self._nuevo_libro, self._editar_libro
-				),
-			),
-			(
-				"Precios",
-				lambda: self._menu_crud_por_id(
-					"Precios", self._precios, self._nuevo_precio, self._editar_precio
-				),
-			),
-			("Stock", self._menu_stock),
-			("Cotizaciones del dolar", self._menu_cotizaciones),
-		]
+    Args:
+        message (str): Mensaje que se muestra al usuario.
 
-	def ejecutar(self) -> None:
-		"""Ejecuta el menu principal hasta que el usuario salga."""
-		while True:
-			print("\n=== BOOK MANAGER ===")
-			for numero, (nombre, _) in enumerate(self._opciones, start=1):
-				print(f"{numero}. {nombre}")
-			print("0. Salir")
+    Returns:
+        int: El número ingresado.
+    """
+    while True:
+        value = input(message).strip()
+        try:
+            return int(value)
+        except ValueError:
+            print("Ingresá un número entero válido.")
 
-			opcion = self._pedir_entero("Selecciona una opcion: ")
-			if opcion == 0:
-				print("Fin del programa.")
-				return
-			if not 1 <= opcion <= len(self._opciones):
-				print("Opcion fuera de rango.")
-				continue
-			self._ejecutar_accion(self._opciones[opcion - 1][1])
 
-	def _menu_crud_por_id(
-		self,
-		nombre: str,
-		servicio: ServicioCRUD[EntidadT],
-		crear_entidad: Callable[[int], EntidadT],
-		editar_entidad: Callable[[EntidadT], EntidadT],
-	) -> None:
-		"""Muestra las cuatro operaciones CRUD para entidades con ID."""
-		while True:
-			opcion = self._mostrar_menu_crud(nombre)
-			if opcion == 0:
-				return
-			acciones: dict[int, Callable[[], None]] = {
-				1: lambda: self._mostrar_registros(servicio.leer_todos()),
-				2: lambda: self._crear_entidad(servicio, crear_entidad),
-				3: lambda: self._actualizar_entidad(
-					servicio, nombre, editar_entidad
-				),
-				4: lambda: self._eliminar_entidad(servicio, nombre),
-			}
-			accion = acciones.get(opcion)
-			if accion is None:
-				print("Opcion fuera de rango.")
-				continue
-			self._ejecutar_accion(accion)
+def ask_decimal(message: str) -> float:
+    """Pide un número decimal; acepta coma o punto como separador.
 
-	def _mostrar_menu_crud(self, nombre: str) -> int:
-		"""Imprime las opciones CRUD comunes y devuelve la seleccion."""
-		print(f"\n--- {nombre} ---")
-		print("1. Listar")
-		print("2. Crear")
-		print("3. Modificar")
-		print("4. Eliminar")
-		print("0. Volver")
-		return self._pedir_entero("Selecciona una opcion: ")
+    Args:
+        message (str): Mensaje que se muestra al usuario.
 
-	def _crear_entidad(
-		self,
-		servicio: ServicioCRUD[EntidadT],
-		crear_entidad: Callable[[int], EntidadT],
-	) -> None:
-		entidad = crear_entidad(_siguiente_id(servicio))
-		servicio.crear(entidad)
-		print("Registro creado.")
+    Returns:
+        float: El número ingresado.
 
-	def _actualizar_entidad(
-		self,
-		servicio: ServicioCRUD[EntidadT],
-		nombre: str,
-		editar_entidad: Callable[[EntidadT], EntidadT],
-	) -> None:
-		entidad = self._seleccionar_entidad(servicio, nombre)
-		servicio.actualizar(editar_entidad(entidad))
-		print("Registro actualizado.")
+    Raises:
+        ValueError: Si el valor no es numérico.
+    """
+    value = input(message).strip().replace(",", ".")
+    try:
+        return float(value)
+    except ValueError:
+        raise ValueError("Ingresá un número válido.")
 
-	def _eliminar_entidad(
-		self, servicio: ServicioCRUD[EntidadT], nombre: str
-	) -> None:
-		entidad = self._seleccionar_entidad(servicio, nombre)
-		if servicio.eliminar(entidad.id):
-			print("Registro eliminado.")
-		else:
-			print("No se encontro el registro.")
 
-	def _seleccionar_entidad(
-		self, servicio: ServicioCRUD[EntidadT], nombre: str
-	) -> EntidadT:
-		entidades = servicio.leer_todos()
-		if not entidades:
-			raise ValueError(f"No hay registros de {nombre}.")
-		self._mostrar_registros(entidades)
-		entidad_id = self._pedir_entero("ID: ")
-		entidad = servicio.leer_por_id(entidad_id)
-		if entidad is None:
-			raise ValueError(f"No existe {nombre} con ID {entidad_id}.")
-		return entidad
+def ask_date(message: str) -> datetime.date:
+    """Pide una fecha en formato AAAA-MM-DD.
 
-	def _menu_stock(self) -> None:
-		"""Administra el stock usando el ID del libro como clave."""
-		while True:
-			opcion = self._mostrar_menu_crud("Stock")
-			if opcion == 0:
-				return
-			acciones = {
-				1: self._listar_stocks,
-				2: self._crear_stock,
-				3: self._actualizar_stock,
-				4: self._eliminar_stock,
-			}
-			accion = acciones.get(opcion)
-			if accion is None:
-				print("Opcion fuera de rango.")
-				continue
-			self._ejecutar_accion(accion)
+    Args:
+        message (str): Mensaje que se muestra al usuario.
 
-	def _stocks_existentes(self) -> List[Stock]:
-		"""Lista los registros de stock asociados a los libros existentes."""
-		stocks = []
-		for libro in self._libros.leer_todos():
-			stock = self._stocks.leer_por_libro(libro.id)
-			if stock is not None:
-				stocks.append(stock)
-		return stocks
+    Returns:
+        datetime.date: La fecha ingresada.
 
-	def _listar_stocks(self) -> None:
-		self._mostrar_registros(self._stocks_existentes())
+    Raises:
+        ValueError: Si la fecha no tiene el formato esperado.
+    """
+    value = input(message).strip()
+    try:
+        return datetime.date.fromisoformat(value)
+    except ValueError:
+        raise ValueError("Usá el formato de fecha AAAA-MM-DD.")
 
-	def _seleccionar_libro(self) -> Libro:
-		return self._seleccionar_entidad(self._libros, "libros")
 
-	def _crear_stock(self) -> None:
-		libro = self._seleccionar_libro()
-		cantidad = self._pedir_entero("Cantidad inicial: ")
-		self._stocks.crear(Stock(libro, cantidad))
-		print("Stock creado.")
+def show_records(records: Iterable[object]) -> None:
+    """Imprime un registro por línea o avisa que no hay registros.
 
-	def _seleccionar_stock(self) -> Stock:
-		stocks = self._stocks_existentes()
-		if not stocks:
-			raise ValueError("No hay registros de stock.")
-		self._mostrar_registros(stocks)
-		libro_id = self._pedir_entero("ID del libro: ")
-		stock = self._stocks.leer_por_libro(libro_id)
-		if stock is None:
-			raise ValueError(f"No hay stock para el libro con ID {libro_id}.")
-		return stock
+    Args:
+        records (Iterable[object]): Registros a mostrar.
+    """
+    records = list(records)
+    if not records:
+        print("No hay registros.")
+        return
+    for record in records:
+        print(f"- {record}")
 
-	def _actualizar_stock(self) -> None:
-		stock = self._seleccionar_stock()
-		cantidad = self._pedir_entero("Nueva cantidad: ")
-		self._stocks.actualizar(Stock(stock.libro, cantidad))
-		print("Stock actualizado.")
 
-	def _eliminar_stock(self) -> None:
-		stock = self._seleccionar_stock()
-		if self._stocks.eliminar(stock.libro_id):
-			print("Stock eliminado.")
-		else:
-			print("No se encontro el registro de stock.")
+def select_entity(service: CrudService[T], name: str) -> T:
+    """Muestra las entidades de un servicio y pide elegir una por ID.
 
-	def _menu_cotizaciones(self) -> None:
-		"""Administra cotizaciones con clave compuesta tipo y fecha."""
-		while True:
-			opcion = self._mostrar_menu_crud("Cotizaciones del dolar")
-			if opcion == 0:
-				return
-			acciones = {
-				1: self._listar_cotizaciones,
-				2: self._crear_cotizacion,
-				3: self._actualizar_cotizacion,
-				4: self._eliminar_cotizacion,
-			}
-			accion = acciones.get(opcion)
-			if accion is None:
-				print("Opcion fuera de rango.")
-				continue
-			self._ejecutar_accion(accion)
+    Args:
+        service (CrudService[T]): Servicio de la entidad.
+        name (str): Nombre de la entidad, para los mensajes.
 
-	def _cotizaciones_existentes(self) -> List[CotizacionDolar]:
-		cotizaciones = []
-		for tipo in self._tipos_cotizacion.leer_todos():
-			cotizaciones.extend(
-				self._cotizaciones.leer_historico_por_tipo(tipo.id)
-			)
-		return cotizaciones
+    Returns:
+        T: La entidad elegida.
 
-	def _listar_cotizaciones(self) -> None:
-		self._mostrar_registros(self._cotizaciones_existentes())
+    Raises:
+        ValueError: Si no hay registros o el ID no existe.
+    """
+    entities = service.read_all()
+    if not entities:
+        raise ValueError(f"No hay registros de {name}.")
+    show_records(entities)
+    entity_id = ask_int(f"ID de {name}: ")
+    entity = service.read_by_id(entity_id)
+    if entity is None:
+        raise ValueError(f"No existe {name} con ID {entity_id}.")
+    return entity
 
-	def _seleccionar_cotizacion(self) -> CotizacionDolar:
-		tipo = self._seleccionar_entidad(self._tipos_cotizacion, "tipos de cotizacion")
-		fecha = self._pedir_fecha("Fecha (AAAA-MM-DD): ")
-		cotizacion = self._cotizaciones.leer_por_tipo_y_fecha(tipo.id, fecha)
-		if cotizacion is None:
-			raise ValueError("No existe una cotizacion para ese tipo y fecha.")
-		return cotizacion
 
-	def _crear_cotizacion(self) -> None:
-		tipo = self._seleccionar_entidad(self._tipos_cotizacion, "tipos de cotizacion")
-		fecha = self._pedir_fecha("Fecha (AAAA-MM-DD): ")
-		compra = self._pedir_decimal("Valor de compra: ")
-		venta = self._pedir_decimal("Valor de venta: ")
-		self._cotizaciones.crear(CotizacionDolar(tipo, fecha, compra, venta))
-		print("Cotizacion creada.")
+class Menu(abc.ABC):
+    """Menú de consola con opciones numeradas y la opción 0 para volver."""
 
-	def _actualizar_cotizacion(self) -> None:
-		cotizacion = self._seleccionar_cotizacion()
-		compra = self._pedir_decimal("Nuevo valor de compra: ")
-		venta = self._pedir_decimal("Nuevo valor de venta: ")
-		self._cotizaciones.actualizar_valores(
-			cotizacion.tipo_id, cotizacion.fecha, compra, venta
-		)
-		print("Cotizacion actualizada.")
+    def __init__(self, title: str) -> None:
+        """Guarda el título del menú.
 
-	def _eliminar_cotizacion(self) -> None:
-		cotizacion = self._seleccionar_cotizacion()
-		if self._cotizaciones.eliminar(cotizacion.tipo_id, cotizacion.fecha):
-			print("Cotizacion eliminada.")
-		else:
-			print("No se encontro la cotizacion.")
+        Args:
+            title (str): Título que se muestra en el encabezado.
+        """
+        self.__title: str = title
 
-	def _nuevo_genero(self, entidad_id: int) -> Genero:
-		nombre = self._pedir_texto("Nombre: ")
-		descripcion = self._pedir_texto("Descripcion (opcional): ", permitir_vacio=True)
-		return Genero(entidad_id, nombre, descripcion)
+    @property
+    def title(self) -> str:
+        """Título del menú."""
+        return self.__title
 
-	def _editar_genero(self, genero: Genero) -> Genero:
-		return self._nuevo_genero(genero.id)
+    @abc.abstractmethod
+    def options(self) -> list[str]:
+        """Devuelve los nombres de las opciones, numeradas desde 1."""
 
-	def _nueva_editorial(self, entidad_id: int) -> Editorial:
-		nombre = self._pedir_texto("Nombre: ")
-		pais = self._pedir_texto("Pais: ")
-		contacto = self._pedir_texto("Contacto (opcional): ", permitir_vacio=True)
-		return Editorial(entidad_id, nombre, pais, contacto)
+    @abc.abstractmethod
+    def handle(self, option: int) -> None:
+        """Ejecuta la opción elegida.
 
-	def _editar_editorial(self, editorial: Editorial) -> Editorial:
-		return self._nueva_editorial(editorial.id)
+        Args:
+            option (int): Número de opción elegido por el usuario.
+        """
 
-	def _nueva_moneda(self, entidad_id: int) -> Moneda:
-		codigo = self._pedir_texto("Codigo ISO de tres letras: ")
-		nombre = self._pedir_texto("Nombre: ")
-		simbolo = self._pedir_texto("Simbolo: ")
-		return Moneda(entidad_id, codigo, nombre, simbolo)
+    def run(self) -> None:
+        """Muestra el menú hasta que el usuario elige volver."""
+        while True:
+            print(f"\n--- {self.title} ---")
+            for number, option in enumerate(self.options(), start=1):
+                print(f"{number}. {option}")
+            print("0. Volver")
+            option = ask_int("Elegí una opción: ")
+            if option == 0:
+                return
+            if not 1 <= option <= len(self.options()):
+                print("Opción fuera de rango.")
+                continue
+            try:
+                self.handle(option)
+            except (TypeError, ValueError) as error:
+                print(f"Operación no realizada: {error}")
 
-	def _editar_moneda(self, moneda: Moneda) -> Moneda:
-		return self._nueva_moneda(moneda.id)
 
-	def _nuevo_tipo_cotizacion(self, entidad_id: int) -> TipoCotizacion:
-		nombre = self._pedir_texto("Nombre: ")
-		descripcion = self._pedir_texto("Descripcion (opcional): ", permitir_vacio=True)
-		return TipoCotizacion(entidad_id, nombre, descripcion)
+class EntityMenu(Menu, Generic[T]):
+    """Menú CRUD común para las entidades identificadas por ID."""
 
-	def _editar_tipo_cotizacion(self, tipo: TipoCotizacion) -> TipoCotizacion:
-		return self._nuevo_tipo_cotizacion(tipo.id)
+    def __init__(self, title: str, service: CrudService[T]) -> None:
+        """Recibe el título y el servicio de la entidad.
 
-	def _nuevo_libro(self, entidad_id: int) -> Libro:
-		isbn = self._pedir_texto("ISBN: ")
-		titulo = self._pedir_texto("Titulo: ")
-		autor = self._pedir_texto("Autor: ")
-		anio = self._pedir_entero("Anio de publicacion: ")
-		editorial = self._seleccionar_entidad(self._editoriales, "editoriales")
-		genero = self._seleccionar_entidad(self._generos, "generos")
-		return Libro(entidad_id, isbn, titulo, autor, anio, editorial, genero)
+        Args:
+            title (str): Título del menú.
+            service (CrudService[T]): Servicio de la entidad.
+        """
+        super().__init__(title)
+        self.__service: CrudService[T] = service
 
-	def _editar_libro(self, libro: Libro) -> Libro:
-		return self._nuevo_libro(libro.id)
+    @property
+    def service(self) -> CrudService[T]:
+        """Servicio de la entidad que administra el menú."""
+        return self.__service
 
-	def _nuevo_precio(self, entidad_id: int) -> Precio:
-		libro = self._seleccionar_entidad(self._libros, "libros")
-		moneda = self._seleccionar_entidad(self._monedas, "monedas")
-		monto = self._pedir_decimal("Monto: ")
-		return Precio(entidad_id, libro, moneda, monto)
+    @abc.abstractmethod
+    def build(self, entity_id: int) -> T:
+        """Pide los datos por consola y arma una entidad validada.
 
-	def _editar_precio(self, precio: Precio) -> Precio:
-		return self._nuevo_precio(precio.id)
+        Args:
+            entity_id (int): ID que tendrá la entidad.
 
-	@staticmethod
-	def _mostrar_registros(registros: Iterable[object]) -> None:
-		registros = list(registros)
-		if not registros:
-			print("No hay registros.")
-			return
-		for registro in registros:
-			print(f"- {registro}")
+        Returns:
+            T: La entidad con los datos ingresados.
+        """
 
-	@staticmethod
-	def _pedir_texto(mensaje: str, permitir_vacio: bool = False) -> str:
-		valor = input(mensaje).strip()
-		if not valor and not permitir_vacio:
-			raise ValueError("El valor no puede estar vacio.")
-		return valor
+    def options(self) -> list[str]:
+        """Devuelve las cuatro operaciones CRUD."""
+        return ["Listar", "Crear", "Modificar", "Eliminar"]
 
-	@staticmethod
-	def _pedir_entero(mensaje: str) -> int:
-		while True:
-			valor = input(mensaje).strip()
-			try:
-				return int(valor)
-			except ValueError:
-				print("Ingresa un numero entero valido.")
+    def handle(self, option: int) -> None:
+        """Ejecuta la operación CRUD elegida."""
+        match option:
+            case 1:
+                show_records(self.__service.read_all())
+            case 2:
+                self.__create()
+            case 3:
+                self.__update()
+            case 4:
+                self.__delete()
 
-	@staticmethod
-	def _pedir_decimal(mensaje: str) -> float:
-		valor = input(mensaje).strip().replace(",", ".")
-		try:
-			return float(valor)
-		except ValueError as error:
-			raise ValueError("Ingresa un monto numerico valido.") from error
+    def __create(self) -> None:
+        """Pide los datos de una entidad nueva y la registra."""
+        self.__service.create(self.build(self.__service.next_id()))
+        print("Registro creado.")
 
-	@staticmethod
-	def _pedir_fecha(mensaje: str) -> datetime.date:
-		valor = input(mensaje).strip()
-		try:
-			return datetime.date.fromisoformat(valor)
-		except ValueError as error:
-			raise ValueError("Usa el formato de fecha AAAA-MM-DD.") from error
+    def __update(self) -> None:
+        """Elige una entidad, pide los datos nuevos y la modifica."""
+        entity = select_entity(self.__service, "registro")
+        self.__service.edit(entity, self.build(entity.id))
+        print("Registro modificado.")
 
-	@staticmethod
-	def _ejecutar_accion(accion: Callable[[], None]) -> None:
-		try:
-			accion()
-		except (TypeError, ValueError) as error:
-			print(f"Operacion no realizada: {error}")
+    def __delete(self) -> None:
+        """Elige una entidad y la elimina."""
+        entity = select_entity(self.__service, "registro")
+        if self.__service.delete(entity.id):
+            print("Registro eliminado.")
+        else:
+            print("No se encontró el registro.")
+
+
+class GenreMenu(EntityMenu[Genre]):
+    """Menú de géneros."""
+
+    def __init__(self, service: GenreService) -> None:
+        """Recibe el servicio de géneros."""
+        super().__init__("Géneros", service)
+
+    def build(self, entity_id: int) -> Genre:
+        """Pide los datos de un género."""
+        name = ask_text("Nombre: ")
+        description = ask_text("Descripción (opcional): ", allow_empty=True)
+        return Genre(entity_id, name, description)
+
+
+class PublisherMenu(EntityMenu[Publisher]):
+    """Menú de editoriales."""
+
+    def __init__(self, service: PublisherService) -> None:
+        """Recibe el servicio de editoriales."""
+        super().__init__("Editoriales", service)
+
+    def build(self, entity_id: int) -> Publisher:
+        """Pide los datos de una editorial."""
+        name = ask_text("Nombre: ")
+        country = ask_text("País: ")
+        contact = ask_text("Contacto (opcional): ", allow_empty=True)
+        return Publisher(entity_id, name, country, contact)
+
+
+class CurrencyMenu(EntityMenu[Currency]):
+    """Menú de monedas."""
+
+    def __init__(self, service: CurrencyService) -> None:
+        """Recibe el servicio de monedas."""
+        super().__init__("Monedas", service)
+
+    def build(self, entity_id: int) -> Currency:
+        """Pide los datos de una moneda."""
+        code = ask_text("Código ISO de tres letras: ")
+        name = ask_text("Nombre: ")
+        symbol = ask_text("Símbolo: ")
+        return Currency(entity_id, code, name, symbol)
+
+
+class ExchangeRateTypeMenu(EntityMenu[ExchangeRateType]):
+    """Menú de tipos de cotización."""
+
+    def __init__(self, service: ExchangeRateTypeService) -> None:
+        """Recibe el servicio de tipos de cotización."""
+        super().__init__("Tipos de cotización", service)
+
+    def build(self, entity_id: int) -> ExchangeRateType:
+        """Pide los datos de un tipo de cotización."""
+        name = ask_text("Nombre: ")
+        description = ask_text("Descripción (opcional): ", allow_empty=True)
+        return ExchangeRateType(entity_id, name, description)
+
+
+class BookMenu(EntityMenu[Book]):
+    """Menú de libros."""
+
+    def __init__(
+        self,
+        service: BookService,
+        publisher_service: PublisherService,
+        genre_service: GenreService,
+    ) -> None:
+        """Recibe los servicios de libros, editoriales y géneros.
+
+        Args:
+            service (BookService): Servicio de libros.
+            publisher_service (PublisherService): Para elegir la editorial.
+            genre_service (GenreService): Para elegir el género.
+        """
+        super().__init__("Libros", service)
+        self.__publishers: PublisherService = publisher_service
+        self.__genres: GenreService = genre_service
+
+    def build(self, entity_id: int) -> Book:
+        """Pide los datos de un libro y su editorial y género."""
+        isbn = ask_text("ISBN: ")
+        title = ask_text("Título: ")
+        author = ask_text("Autor: ")
+        year = ask_int("Año de publicación: ")
+        publisher = select_entity(self.__publishers, "editorial")
+        genre = select_entity(self.__genres, "género")
+        return Book(entity_id, isbn, title, author, year, publisher, genre)
+
+
+class PriceMenu(EntityMenu[Price]):
+    """Menú de precios, con la cotización de libros en pesos."""
+
+    def __init__(
+        self,
+        service: PriceService,
+        book_service: BookService,
+        currency_service: CurrencyService,
+        type_service: ExchangeRateTypeService,
+        rate_service: DollarRateService,
+    ) -> None:
+        """Recibe los servicios que necesita para cargar y cotizar precios.
+
+        Args:
+            service (PriceService): Servicio de precios.
+            book_service (BookService): Para elegir el libro.
+            currency_service (CurrencyService): Para elegir la moneda.
+            type_service (ExchangeRateTypeService): Para elegir el tipo.
+            rate_service (DollarRateService): Para buscar la cotización.
+        """
+        super().__init__("Precios", service)
+        self.__prices: PriceService = service
+        self.__books: BookService = book_service
+        self.__currencies: CurrencyService = currency_service
+        self.__types: ExchangeRateTypeService = type_service
+        self.__rates: DollarRateService = rate_service
+
+    def build(self, entity_id: int) -> Price:
+        """Pide el libro, la moneda y el importe de un precio."""
+        book = select_entity(self.__books, "libro")
+        currency = select_entity(self.__currencies, "moneda")
+        amount = ask_decimal("Monto: ")
+        return Price(entity_id, book, currency, amount)
+
+    def options(self) -> list[str]:
+        """Agrega la cotización en pesos a las opciones CRUD."""
+        return super().options() + ["Cotizar un libro en pesos"]
+
+    def handle(self, option: int) -> None:
+        """Ejecuta la opción elegida, incluida la cotización."""
+        if option == 5:
+            self.__quote_book()
+        else:
+            super().handle(option)
+
+    def __quote_book(self) -> None:
+        """Cotiza en pesos el precio en dólares de un libro."""
+        book = select_entity(self.__books, "libro")
+        rate_type = select_entity(self.__types, "tipo de cotización")
+        rate = self.__rates.read_latest_by_type(rate_type.id)
+        if rate is None:
+            raise ValueError(f"No hay cotizaciones para {rate_type.name}.")
+        pesos = self.__prices.quote_in_pesos(book.id, rate)
+        print(f"{book.title}")
+        print(f"Cotización usada: {rate}")
+        print(f"Precio en pesos: $ {pesos:,.2f}")
+
+
+class StockMenu(Menu):
+    """Menú de stock, identificado por el ID del libro."""
+
+    def __init__(
+        self, service: StockService, book_service: BookService
+    ) -> None:
+        """Recibe los servicios de stock y de libros.
+
+        Args:
+            service (StockService): Servicio de stock.
+            book_service (BookService): Para elegir el libro.
+        """
+        super().__init__("Stock")
+        self.__stocks: StockService = service
+        self.__books: BookService = book_service
+
+    def options(self) -> list[str]:
+        """Devuelve las operaciones CRUD y los movimientos de stock."""
+        return [
+            "Listar",
+            "Crear",
+            "Modificar cantidad",
+            "Eliminar",
+            "Ingresar unidades",
+            "Retirar unidades",
+        ]
+
+    def handle(self, option: int) -> None:
+        """Ejecuta la operación de stock elegida."""
+        match option:
+            case 1:
+                show_records(self.__stocks.read_all())
+            case 2:
+                self.__create()
+            case 3:
+                stock = self.__select_stock()
+                quantity = ask_int("Nueva cantidad: ")
+                self.__stocks.set_quantity(stock.book_id, quantity)
+                print("Stock modificado.")
+            case 4:
+                self.__delete()
+            case 5:
+                stock = self.__select_stock()
+                units = ask_int("Unidades a ingresar: ")
+                print(self.__stocks.add_units(stock.book_id, units))
+            case 6:
+                stock = self.__select_stock()
+                units = ask_int("Unidades a retirar: ")
+                print(self.__stocks.remove_units(stock.book_id, units))
+
+    def __create(self) -> None:
+        """Registra el stock inicial de un libro."""
+        book = select_entity(self.__books, "libro")
+        quantity = ask_int("Cantidad inicial: ")
+        self.__stocks.create(Stock(book, quantity))
+        print("Stock creado.")
+
+    def __delete(self) -> None:
+        """Elimina el stock de un libro."""
+        stock = self.__select_stock()
+        if self.__stocks.delete(stock.book_id):
+            print("Stock eliminado.")
+        else:
+            print("No se encontró el stock.")
+
+    def __select_stock(self) -> Stock:
+        """Muestra el stock y pide elegir uno por ID de libro."""
+        stocks = self.__stocks.read_all()
+        if not stocks:
+            raise ValueError("No hay registros de stock.")
+        show_records(stocks)
+        book_id = ask_int("ID del libro: ")
+        stock = self.__stocks.read_by_book(book_id)
+        if stock is None:
+            raise ValueError(f"No hay stock para el libro con ID {book_id}.")
+        return stock
+
+
+class DollarRateMenu(Menu):
+    """Menú de cotizaciones, identificadas por tipo y fecha."""
+
+    def __init__(
+        self, service: DollarRateService, type_service: ExchangeRateTypeService
+    ) -> None:
+        """Recibe los servicios de cotizaciones y de tipos.
+
+        Args:
+            service (DollarRateService): Servicio de cotizaciones.
+            type_service (ExchangeRateTypeService): Para elegir el tipo.
+        """
+        super().__init__("Cotizaciones del dólar")
+        self.__rates: DollarRateService = service
+        self.__types: ExchangeRateTypeService = type_service
+
+    def options(self) -> list[str]:
+        """Devuelve las operaciones CRUD y el histórico por tipo."""
+        return [
+            "Listar",
+            "Crear",
+            "Modificar",
+            "Eliminar",
+            "Histórico por tipo",
+        ]
+
+    def handle(self, option: int) -> None:
+        """Ejecuta la operación elegida sobre las cotizaciones."""
+        match option:
+            case 1:
+                show_records(self.__rates.read_all())
+            case 2:
+                self.__create()
+            case 3:
+                self.__update()
+            case 4:
+                self.__delete()
+            case 5:
+                rate_type = select_entity(self.__types, "tipo de cotización")
+                show_records(self.__rates.read_history_by_type(rate_type.id))
+
+    def __create(self) -> None:
+        """Pide los datos de una cotización nueva y la registra."""
+        rate_type = select_entity(self.__types, "tipo de cotización")
+        date = ask_date("Fecha (AAAA-MM-DD): ")
+        buy = ask_decimal("Valor de compra: ")
+        sell = ask_decimal("Valor de venta: ")
+        self.__rates.create(DollarRate(rate_type, date, buy, sell))
+        print("Cotización creada.")
+
+    def __update(self) -> None:
+        """Modifica compra y venta de una cotización existente."""
+        rate = self.__select_rate()
+        buy = ask_decimal("Nuevo valor de compra: ")
+        sell = ask_decimal("Nuevo valor de venta: ")
+        self.__rates.update_values(rate.rate_type_id, rate.date, buy, sell)
+        print("Cotización modificada.")
+
+    def __delete(self) -> None:
+        """Elimina una cotización."""
+        rate = self.__select_rate()
+        if self.__rates.delete(rate.rate_type_id, rate.date):
+            print("Cotización eliminada.")
+        else:
+            print("No se encontró la cotización.")
+
+    def __select_rate(self) -> DollarRate:
+        """Pide tipo y fecha y devuelve la cotización correspondiente."""
+        rate_type = select_entity(self.__types, "tipo de cotización")
+        date = ask_date("Fecha (AAAA-MM-DD): ")
+        rate = self.__rates.read_by_type_and_date(rate_type.id, date)
+        if rate is None:
+            raise ValueError("No existe una cotización para ese tipo y fecha.")
+        return rate
+
+
+class Console:
+    """Menú principal: agrupa los menús de cada entidad."""
+
+    def __init__(self, menus: list[Menu]) -> None:
+        """Recibe los menús que se ofrecen en la pantalla principal.
+
+        Args:
+            menus (list[Menu]): Menús de cada entidad.
+        """
+        self.__menus: list[Menu] = menus
+
+    def run(self) -> None:
+        """Ejecuta el menú principal hasta que el usuario sale."""
+        while True:
+            print("\n=== BOOK MANAGER ===")
+            for number, menu in enumerate(self.__menus, start=1):
+                print(f"{number}. {menu.title}")
+            print("0. Salir")
+            option = ask_int("Elegí una opción: ")
+            if option == 0:
+                print("Fin del programa.")
+                return
+            if not 1 <= option <= len(self.__menus):
+                print("Opción fuera de rango.")
+                continue
+            self.__menus[option - 1].run()
