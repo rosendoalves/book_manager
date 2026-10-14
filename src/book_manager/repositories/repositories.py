@@ -238,7 +238,7 @@ class DbTable:
     def __init__(
         self, connection: DatabaseConnection, model: type[Base]
     ) -> None:
-        """Guarda la conexión y la tabla asociada al modelo.
+        """Guarda la conexión y la tabla del modelo.
 
         Args:
             connection (DatabaseConnection): Conexión a la base de datos.
@@ -259,7 +259,7 @@ class DbTable:
             return [dict(row) for row in session.execute(statement).mappings()]
 
     def insert(self, values: dict[str, Any]) -> None:
-        """Inserta una fila con los valores indicados.
+        """Inserta una fila.
 
         Args:
             values (dict[str, Any]): Valores de cada columna.
@@ -267,11 +267,10 @@ class DbTable:
         self.__execute(insert(self.__table).values(**values))
 
     def update(self, values: dict[str, Any]) -> None:
-        """Actualiza la fila que tiene la misma clave primaria.
+        """Actualiza la fila con la misma clave primaria.
 
         Args:
-            values (dict[str, Any]): Valores de cada columna, incluida la
-                clave primaria.
+            values (dict[str, Any]): Valores de cada columna, con la clave.
         """
         statement = (
             update(self.__table)
@@ -281,7 +280,7 @@ class DbTable:
         self.__execute(statement)
 
     def delete(self, keys: dict[str, Any]) -> bool:
-        """Elimina la fila con la clave primaria indicada.
+        """Elimina la fila con esa clave primaria.
 
         Args:
             keys (dict[str, Any]): Valores de la clave primaria.
@@ -293,7 +292,7 @@ class DbTable:
         return self.__execute(statement) > 0
 
     def __where(self, values: dict[str, Any]) -> list[Any]:
-        """Arma las condiciones que identifican una fila por su clave."""
+        """Arma el WHERE que identifica una fila por su clave."""
         return [
             self.__table.columns[name] == values[name]
             for name in self.__key_columns
@@ -309,8 +308,7 @@ class DbTable:
             int: Cantidad de filas afectadas.
 
         Raises:
-            ValueError: Si la base rechaza la operación por una
-                restricción (clave repetida, relación inexistente, etc.).
+            ValueError: Si la base rechaza la operación por una restricción.
         """
         try:
             with self.__connection.transaction() as session:
@@ -342,19 +340,17 @@ def _get_related(repository: IRepository[T], id_: int, name: str) -> T:
 
 
 class DbRepository(IRepository[T]):
-    """Repositorio genérico que persiste las entidades en la base de datos.
+    """Repositorio genérico que guarda las entidades en la base de datos.
 
-    Al crearse lee todas las filas de la tabla y arma las entidades; cada
-    alta, modificación o baja se escribe primero en la base y después en
-    memoria. Se mantiene un único objeto por registro para que las
-    entidades que lo referencian vean siempre los datos actuales.
+    Lee la tabla al crearse y escribe cada cambio en la base. Guarda un
+    solo objeto por registro, así las referencias ven los datos actuales.
     """
 
     # Modelo ORM de la tabla; cada subclase define el suyo.
     MODEL: type[Base] = Base
 
     def __init__(self, connection: DatabaseConnection) -> None:
-        """Carga en memoria las entidades guardadas en la tabla.
+        """Carga las entidades guardadas en la tabla.
 
         Args:
             connection (DatabaseConnection): Conexión a la base de datos.
@@ -367,10 +363,10 @@ class DbRepository(IRepository[T]):
 
     @abc.abstractmethod
     def _from_row(self, row: dict[str, Any]) -> T:
-        """Construye una entidad a partir de una fila de la tabla.
+        """Construye una entidad a partir de una fila.
 
         Args:
-            row (dict[str, Any]): Fila leída de la base de datos.
+            row (dict[str, Any]): Fila leída de la tabla.
 
         Returns:
             T: La entidad construida.

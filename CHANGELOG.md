@@ -2,6 +2,16 @@
 
 # Sprint 2
 
+## [Ejercicio 8]
+- Se agrega al menú de cotizaciones la opción para obtener las cotizaciones desde la API.
+- Se agrega al menú de precios la lista de precios bimonetaria: cada libro en pesos y en la moneda elegida, usando la última cotización del tipo seleccionado para convertir entre pesos y dólares.
+- Se agrega al menú de precios la exportación a CSV con una columna por cada moneda registrada; por defecto se guarda en exports/prices.csv.
+- La lógica de conversión y exportación se implementa en PriceService (price_in, bimonetary_list y export_csv).
+- Se agrega soporte para Supabase (PostgreSQL): DatabaseConnection lee DATABASE_URL y la contraseña DB_PASSWORD del .env (o de .env.local, que no se versiona); sin DATABASE_URL se sigue usando SQLite.
+- Se agrega el driver psycopg a requirements.txt y un .env.example con las variables necesarias.
+- Se simplifican los docstrings y comentarios del Sprint 2.
+- Se actualiza el README al Sprint 2: objetivo, contexto, arquitectura, configuración de la base de datos, migración, API del dólar y ejecución.
+
 ## [Ejercicio 7]
 - Se agrega fetch_rates en DollarRateService, que descarga las cotizaciones de la API del dólar y las registra en la base de datos.
 - La URL de la API se lee de la variable API_URL del archivo .env mediante python-dotenv.

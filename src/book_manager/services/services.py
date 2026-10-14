@@ -1,7 +1,9 @@
 """Servicios de aplicación: reglas de negocio sobre los repositorios."""
 
+import csv
 import datetime
 import os
+from pathlib import Path
 from typing import Any, Generic, Optional, TypeVar
 
 import requests
@@ -34,12 +36,12 @@ def _check_registered(
     """Verifica que una entidad relacionada esté registrada.
 
     Args:
-        repository (IRepository[R]): Repositorio donde debe existir.
-        entity (R): Entidad relacionada que se quiere asociar.
-        name (str): Nombre de la entidad, usado en el mensaje de error.
+        repository (IRepository[R]): Repositorio donde buscarla.
+        entity (R): Entidad relacionada.
+        name (str): Nombre para el mensaje de error.
 
     Raises:
-        ValueError: Si la entidad no está registrada en el repositorio.
+        ValueError: Si la entidad no está registrada.
     """
     if repository.read_by_id(entity.id) is None:
         raise ValueError(f"No existe {name} con ID {entity.id}.")
@@ -292,8 +294,9 @@ class BookService(CrudService[Book]):
 class PriceService(CrudService[Price]):
     """Operaciones para precios, incluida la cotización en pesos."""
 
-    # Moneda en la que se buscan los precios para cotizarlos en pesos.
+    # Monedas entre las que se puede convertir con la cotización del dólar.
     DOLLAR_CODE: str = "USD"
+    PESO_CODE: str = "ARS"
 
     def __init__(
         self,
@@ -361,6 +364,90 @@ class PriceService(CrudService[Price]):
         if price is None:
             raise ValueError("El libro no tiene precio en USD.")
         return round(price.amount * rate.sell, 2)
+
+    def price_in(
+        self, book_id: int, currency_code: str, rate: Optional[DollarRate]
+    ) -> Optional[float]:
+        """Devuelve el precio de un libro en una moneda.
+
+        Si no está cargado, lo convierte entre pesos y dólares con el
+        valor de venta de la cotización.
+
+        Args:
+            book_id (int): ID del libro.
+            currency_code (str): Código ISO de la moneda.
+            rate (Optional[DollarRate]): Cotización para convertir.
+
+        Returns:
+            Optional[float]: El precio, o None si no se puede obtener.
+        """
+        code = currency_code.upper()
+        price = self.find_price(book_id, code)
+        if price is not None:
+            return price.amount
+        if rate is None:
+            return None
+        if code == self.PESO_CODE:
+            dollars = self.find_price(book_id, self.DOLLAR_CODE)
+            if dollars is not None:
+                return round(dollars.amount * rate.sell, 2)
+        if code == self.DOLLAR_CODE:
+            pesos = self.find_price(book_id, self.PESO_CODE)
+            if pesos is not None:
+                return round(pesos.amount / rate.sell, 2)
+        return None
+
+    def bimonetary_list(
+        self, currency_code: str, rate: Optional[DollarRate]
+    ) -> list[tuple[Book, Optional[float], Optional[float]]]:
+        """Lista cada libro con su precio en pesos y en otra moneda.
+
+        Args:
+            currency_code (str): Código ISO de la otra moneda.
+            rate (Optional[DollarRate]): Cotización para convertir.
+
+        Returns:
+            list[tuple[Book, Optional[float], Optional[float]]]: Libro,
+                precio en pesos y precio en la otra moneda.
+
+        Raises:
+            ValueError: Si la moneda elegida es el peso.
+        """
+        if currency_code.upper() == self.PESO_CODE:
+            raise ValueError("Elegí una moneda distinta del peso.")
+        return [
+            (
+                book,
+                self.price_in(book.id, self.PESO_CODE, rate),
+                self.price_in(book.id, currency_code, rate),
+            )
+            for book in self.__books.read_all()
+        ]
+
+    def export_csv(self, path: Path, rate: Optional[DollarRate]) -> int:
+        """Exporta a CSV los precios de los libros, una columna por moneda.
+
+        Args:
+            path (Path): Ruta del CSV a generar.
+            rate (Optional[DollarRate]): Cotización para convertir.
+
+        Returns:
+            int: Cantidad de libros exportados.
+        """
+        codes = [currency.code for currency in self.__currencies.read_all()]
+        books = self.__books.read_all()
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.writer(file, lineterminator="\n")
+            writer.writerow(["book_id", "isbn", "title"] + codes)
+            for book in books:
+                prices = [self.price_in(book.id, code, rate) for code in codes]
+                writer.writerow(
+                    [book.id, book.isbn, book.title]
+                    + ["" if price is None else price for price in prices]
+                )
+        return len(books)
 
 
 class StockService:
@@ -450,7 +537,7 @@ class StockService:
 class DollarRateService:
     """Coordina el CRUD y las consultas del histórico de cotizaciones."""
 
-    # Zona horaria de Argentina, para fechar las cotizaciones de la API.
+    # Hora argentina, para fechar las cotizaciones de la API.
     ARGENTINA_TZ: datetime.timezone = datetime.timezone(
         datetime.timedelta(hours=-3)
     )
@@ -523,13 +610,11 @@ class DollarRateService:
         return self.__repository.delete(rate_type_id, date)
 
     def fetch_rates(self) -> list[DollarRate]:
-        """Busca, descarga y registra las cotizaciones de la API del dólar.
+        """Descarga las cotizaciones de la API (API_URL en .env) y las guarda.
 
-        La URL se lee de la variable API_URL del archivo .env. Cada
-        cotización se asocia al tipo cuya descripción empieza con la URL
-        de su casa (por ejemplo .../dolares/blue); si no existe, se crea.
-        Si ya hay una cotización de ese tipo en esa fecha, se actualizan
-        sus valores.
+        Cada cotización va al tipo cuya descripción tiene la URL de su
+        casa, que se crea si no existe. Si ya hay una cotización de ese
+        tipo y fecha, se actualiza.
 
         Returns:
             list[DollarRate]: Las cotizaciones registradas o actualizadas.
@@ -566,13 +651,13 @@ class DollarRateService:
 
     @staticmethod
     def __download(api_url: str) -> list[dict[str, Any]]:
-        """Descarga la lista de cotizaciones de la API.
+        """Descarga las cotizaciones de la API.
 
         Args:
             api_url (str): URL de la API.
 
         Returns:
-            list[dict[str, Any]]: Cotizaciones tal como las devuelve la API.
+            list[dict[str, Any]]: Cotizaciones tal como llegan.
 
         Raises:
             ValueError: Si la API no responde o devuelve un error.
@@ -587,11 +672,11 @@ class DollarRateService:
             ) from error
 
     def __find_or_create_type(self, url: str, name: str) -> ExchangeRateType:
-        """Busca el tipo de cotización de una casa o lo crea si no existe.
+        """Busca el tipo de cotización de una casa o lo crea.
 
         Args:
-            url (str): URL de la casa en la API; identifica al tipo.
-            name (str): Nombre a usar si hay que crear el tipo.
+            url (str): URL de la casa en la API.
+            name (str): Nombre para el tipo si hay que crearlo.
 
         Returns:
             ExchangeRateType: El tipo encontrado o creado.

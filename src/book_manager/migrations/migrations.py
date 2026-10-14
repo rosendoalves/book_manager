@@ -14,8 +14,7 @@ MIGRATIONS_DIR = Path(__file__).resolve().parent
 DEFAULT_CSV_DIR = MIGRATIONS_DIR / "csv"
 DEFAULT_SQL_DIR = MIGRATIONS_DIR / "sql"
 
-# Tablas en orden de carga: primero las que no dependen de ninguna otra,
-# para que las claves foráneas siempre apunten a filas ya insertadas.
+# Orden de carga: primero las tablas que no dependen de otras.
 TABLE_ORDER: tuple[str, ...] = (
     "genres",
     "publishers",
@@ -29,15 +28,15 @@ TABLE_ORDER: tuple[str, ...] = (
 
 
 def _convert_value(table: Table, column: str, value: str) -> Any:
-    """Convierte un valor leído del CSV al tipo de su columna.
+    """Convierte un valor del CSV al tipo de su columna.
 
     Args:
-        table (Table): Tabla a la que pertenece la columna.
+        table (Table): Tabla de la columna.
         column (str): Nombre de la columna.
-        value (str): Valor tal como aparece en el CSV.
+        value (str): Valor leído del CSV.
 
     Returns:
-        Any: El valor convertido (int, float, date o str).
+        Any: El valor como int, float, date o str.
     """
     python_type = table.columns[column].type.python_type
     if python_type is datetime.date:
@@ -48,11 +47,11 @@ def _convert_value(table: Table, column: str, value: str) -> Any:
 
 
 def _read_csv(csv_path: Path, table: Table) -> list[dict[str, Any]]:
-    """Lee un archivo CSV y convierte cada fila a los tipos de la tabla.
+    """Lee un CSV y convierte sus filas a los tipos de la tabla.
 
     Args:
-        csv_path (Path): Ruta del archivo CSV.
-        table (Table): Tabla destino de los datos.
+        csv_path (Path): Ruta del CSV.
+        table (Table): Tabla destino.
 
     Returns:
         list[dict[str, Any]]: Filas listas para insertar.
@@ -68,14 +67,14 @@ def _read_csv(csv_path: Path, table: Table) -> list[dict[str, Any]]:
 
 
 def _to_sql(statement: Insert, connection: DatabaseConnection) -> str:
-    """Genera el texto SQL de una sentencia con los valores incluidos.
+    """Devuelve el INSERT como texto SQL, con los valores incluidos.
 
     Args:
-        statement (Insert): Sentencia INSERT de SQLAlchemy.
-        connection (DatabaseConnection): Conexión, usada por su dialecto.
+        statement (Insert): Sentencia de SQLAlchemy.
+        connection (DatabaseConnection): Conexión, por su dialecto SQL.
 
     Returns:
-        str: Sentencia SQL terminada en punto y coma.
+        str: La sentencia terminada en punto y coma.
     """
     compiled = statement.compile(
         dialect=connection.engine.dialect,
@@ -92,16 +91,15 @@ def migrate_data(
     """Función encargada de la migración de datos de csv a sql.
 
     Se encarga de leer los archivos csv y crear los archivos sql para la
-    inserción en la base de datos. Las tablas se crean de nuevo, así que
-    la base queda con los mismos datos que los CSV.
+    inserción en la base de datos. Recrea las tablas antes de cargarlas.
 
     Args:
         csv_dir (str): Carpeta donde se encuentran los archivos csv de
             origen.
         sql_dir (str): Carpeta donde se deben guardar los archivos sql
             generados.
-        connection (Optional[DatabaseConnection]): Conexión a usar. Si no
-            se indica, se usa la base de datos por defecto.
+        connection (Optional[DatabaseConnection]): Conexión a usar; por
+            defecto, la de DatabaseConnection().
     """
     csv_path = Path(csv_dir)
     sql_path = Path(sql_dir)

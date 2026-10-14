@@ -1,8 +1,7 @@
 """Modelos ORM de las tablas del sistema.
 
-Cada modelo representa una tabla de la base de datos. Las entidades del
-dominio siguen validando los datos; los modelos solo describen cómo se
-guardan: tipos de columna, claves, restricciones y relaciones.
+Las validaciones siguen en las entidades; los modelos solo definen
+columnas, claves, restricciones y relaciones.
 """
 
 import datetime
@@ -21,11 +20,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 def _money() -> Numeric:
-    """Crea el tipo de columna usado para importes y cotizaciones.
-
-    Returns:
-        Numeric: Número con dos decimales que Python lee como float.
-    """
+    """Tipo para importes: dos decimales, leídos como float."""
     return Numeric(14, 2, asdecimal=False)
 
 
@@ -164,11 +159,7 @@ class StockModel(Base):
 
 
 class DollarRateModel(Base):
-    """Tabla del histórico de cotizaciones del dólar.
-
-    La clave primaria es el par (tipo de cotización, fecha): hay una sola
-    cotización por tipo y por día.
-    """
+    """Tabla de cotizaciones del dólar; una por tipo y por día."""
 
     __tablename__ = "dollar_rates"
     __table_args__ = (
@@ -190,9 +181,9 @@ class DollarRateModel(Base):
 
 
 def create_tables(engine: Engine) -> None:
-    """Crea en la base de datos las tablas que todavía no existen.
+    """Crea las tablas que todavía no existen.
 
     Args:
-        engine (Engine): Motor de la base de datos donde crear las tablas.
+        engine (Engine): Motor de la base de datos.
     """
     Base.metadata.create_all(engine)

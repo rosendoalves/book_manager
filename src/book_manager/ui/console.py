@@ -2,7 +2,8 @@
 
 import abc
 import datetime
-from typing import Generic, Iterable, TypeVar
+from pathlib import Path
+from typing import Generic, Iterable, Optional, TypeVar
 
 from book_manager.entities.entities import (
     BaseEntity,
@@ -28,6 +29,11 @@ from book_manager.services.services import (
 )
 
 T = TypeVar("T", bound=BaseEntity)
+
+# Archivo de exportación de precios por defecto.
+DEFAULT_EXPORT_PATH = (
+    Path(__file__).resolve().parent.parent / "exports" / "prices.csv"
+)
 
 
 def ask_text(message: str, allow_empty: bool = False) -> str:
@@ -116,6 +122,18 @@ def show_records(records: Iterable[object]) -> None:
         return
     for record in records:
         print(f"- {record}")
+
+
+def format_amount(amount: Optional[float]) -> str:
+    """Formatea un importe con dos decimales, o un guion si no hay.
+
+    Args:
+        amount (Optional[float]): Importe a mostrar.
+
+    Returns:
+        str: El importe formateado.
+    """
+    return "-" if amount is None else f"{amount:,.2f}"
 
 
 def select_entity(service: CrudService[T], name: str) -> T:
@@ -378,23 +396,61 @@ class PriceMenu(EntityMenu[Price]):
         return Price(entity_id, book, currency, amount)
 
     def options(self) -> list[str]:
-        """Agrega la cotización en pesos a las opciones CRUD."""
-        return super().options() + ["Cotizar un libro en pesos"]
+        """Agrega la cotización y los listados a las opciones CRUD."""
+        return super().options() + [
+            "Cotizar un libro en pesos",
+            "Lista de precios bimonetaria",
+            "Exportar precios a CSV (todas las monedas)",
+        ]
 
     def handle(self, option: int) -> None:
-        """Ejecuta la opción elegida, incluida la cotización."""
-        if option == 5:
-            self.__quote_book()
-        else:
-            super().handle(option)
+        """Ejecuta la opción elegida, incluidos cotización y listados."""
+        match option:
+            case 5:
+                self.__quote_book()
+            case 6:
+                self.__show_bimonetary_list()
+            case 7:
+                self.__export_prices()
+            case _:
+                super().handle(option)
 
-    def __quote_book(self) -> None:
-        """Cotiza en pesos el precio en dólares de un libro."""
-        book = select_entity(self.__books, "libro")
+    def __select_rate(self) -> DollarRate:
+        """Pide un tipo de cotización y devuelve su valor más reciente."""
         rate_type = select_entity(self.__types, "tipo de cotización")
         rate = self.__rates.read_latest_by_type(rate_type.id)
         if rate is None:
             raise ValueError(f"No hay cotizaciones para {rate_type.name}.")
+        return rate
+
+    def __show_bimonetary_list(self) -> None:
+        """Muestra el precio de cada libro en pesos y en otra moneda."""
+        currency = select_entity(self.__currencies, "moneda")
+        rate = self.__select_rate()
+        rows = self.__prices.bimonetary_list(currency.code, rate)
+        print(f"\nCotización usada: {rate}")
+        print(f"{'Libro':<40} {'ARS':>14} {currency.code:>14}")
+        for book, pesos, other in rows:
+            print(
+                f"{book.title[:40]:<40} {format_amount(pesos):>14} "
+                f"{format_amount(other):>14}"
+            )
+
+    def __export_prices(self) -> None:
+        """Exporta a CSV los precios de los libros en todas las monedas."""
+        rate = self.__select_rate()
+        path = ask_text(
+            f"Archivo CSV (Enter para {DEFAULT_EXPORT_PATH}): ",
+            allow_empty=True,
+        )
+        target = Path(path) if path else DEFAULT_EXPORT_PATH
+        count = self.__prices.export_csv(target, rate)
+        print(f"Se exportaron {count} libros a {target}.")
+
+    def __quote_book(self) -> None:
+        """Cotiza en pesos el precio en dólares de un libro."""
+        book = select_entity(self.__books, "libro")
+        rate = self.__select_rate()
         pesos = self.__prices.quote_in_pesos(book.id, rate)
         print(f"{book.title}")
         print(f"Cotización usada: {rate}")
@@ -503,11 +559,16 @@ class DollarRateMenu(Menu):
             "Modificar",
             "Eliminar",
             "Histórico por tipo",
+            "Obtener cotizaciones por API",
         ]
 
     def handle(self, option: int) -> None:
         """Ejecuta la operación elegida sobre las cotizaciones."""
         match option:
+            case 6:
+                rates = self.__rates.fetch_rates()
+                show_records(rates)
+                print(f"Se registraron {len(rates)} cotizaciones.")
             case 1:
                 show_records(self.__rates.read_all())
             case 2:

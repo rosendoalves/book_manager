@@ -1,2 +1,4 @@
 *.db
 __pycache__/
+src/book_manager/exports/
+.env.local
