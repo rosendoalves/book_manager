@@ -2,6 +2,11 @@
 
 # Sprint 2
 
+## [Ejercicio 2]
+- Se implementa la clase DatabaseConnection, que crea el motor de SQLAlchemy y abre sesiones de trabajo.
+- Por defecto usa un archivo SQLite dentro del paquete database; acepta cualquier URL de conexión.
+- Se agrega SQLAlchemy a requirements.txt y se excluyen de git la base SQLite y las carpetas __pycache__.
+
 ## [Ejercicio 1]
 - Se crea la rama Sprint_2 a partir de Sprint_1.
 - Se agregan los paquetes database, models y migrations con sus módulos iniciales (connection.py, models.py y migrations.py).
