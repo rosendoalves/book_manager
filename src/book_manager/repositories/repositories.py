@@ -1,11 +1,13 @@
-"""Repositorios responsables de la persistencia de las entidades en CSV."""
+"""Repositorios que persisten las entidades en la base de datos."""
 
 import abc
-import csv
 import datetime
-from pathlib import Path
 from typing import Any, Generic, Optional, TypeVar
 
+from sqlalchemy import Table, delete, insert, select, update
+from sqlalchemy.exc import IntegrityError
+
+from book_manager.database.connection import DatabaseConnection
 from book_manager.entities.entities import (
     BaseEntity,
     Book,
@@ -16,6 +18,17 @@ from book_manager.entities.entities import (
     Price,
     Publisher,
     Stock,
+)
+from book_manager.models.models import (
+    Base,
+    BookModel,
+    CurrencyModel,
+    DollarRateModel,
+    ExchangeRateTypeModel,
+    GenreModel,
+    PriceModel,
+    PublisherModel,
+    StockModel,
 )
 
 T = TypeVar("T", bound=BaseEntity)
@@ -219,39 +232,93 @@ class IDollarRateRepository(abc.ABC):
         """
 
 
-class CsvFile:
-    """Lee y escribe un archivo CSV con encabezados fijos."""
+class DbTable:
+    """Ejecuta las sentencias SQL sobre la tabla de un modelo."""
 
-    def __init__(self, path: Path, fields: list[str]) -> None:
-        """Guarda la ruta del archivo y los nombres de sus columnas.
-
-        Args:
-            path (Path): Ruta del archivo CSV.
-            fields (list[str]): Encabezados de las columnas.
-        """
-        self.__path: Path = Path(path)
-        self.__fields: list[str] = fields
-
-    def read(self) -> list[dict[str, str]]:
-        """Devuelve las filas del archivo, o una lista vacía si no existe."""
-        if not self.__path.exists():
-            return []
-        with self.__path.open(encoding="utf-8", newline="") as file:
-            return list(csv.DictReader(file))
-
-    def write(self, rows: list[dict[str, Any]]) -> None:
-        """Reescribe el archivo completo con las filas indicadas.
+    def __init__(
+        self, connection: DatabaseConnection, model: type[Base]
+    ) -> None:
+        """Guarda la conexión y la tabla asociada al modelo.
 
         Args:
-            rows (list[dict[str, Any]]): Filas a guardar.
+            connection (DatabaseConnection): Conexión a la base de datos.
+            model (type[Base]): Modelo ORM de la tabla.
         """
-        self.__path.parent.mkdir(parents=True, exist_ok=True)
-        with self.__path.open("w", encoding="utf-8", newline="") as file:
-            writer = csv.DictWriter(
-                file, fieldnames=self.__fields, lineterminator="\n"
-            )
-            writer.writeheader()
-            writer.writerows(rows)
+        self.__connection: DatabaseConnection = connection
+        self.__table: Table = model.__table__
+        self.__key_columns: list[str] = [
+            column.name for column in self.__table.primary_key.columns
+        ]
+
+    def read(self) -> list[dict[str, Any]]:
+        """Devuelve todas las filas de la tabla, ordenadas por clave."""
+        statement = select(self.__table).order_by(
+            *self.__table.primary_key.columns
+        )
+        with self.__connection.transaction() as session:
+            return [dict(row) for row in session.execute(statement).mappings()]
+
+    def insert(self, values: dict[str, Any]) -> None:
+        """Inserta una fila con los valores indicados.
+
+        Args:
+            values (dict[str, Any]): Valores de cada columna.
+        """
+        self.__execute(insert(self.__table).values(**values))
+
+    def update(self, values: dict[str, Any]) -> None:
+        """Actualiza la fila que tiene la misma clave primaria.
+
+        Args:
+            values (dict[str, Any]): Valores de cada columna, incluida la
+                clave primaria.
+        """
+        statement = (
+            update(self.__table)
+            .where(*self.__where(values))
+            .values(**values)
+        )
+        self.__execute(statement)
+
+    def delete(self, keys: dict[str, Any]) -> bool:
+        """Elimina la fila con la clave primaria indicada.
+
+        Args:
+            keys (dict[str, Any]): Valores de la clave primaria.
+
+        Returns:
+            bool: True si se eliminó una fila.
+        """
+        statement = delete(self.__table).where(*self.__where(keys))
+        return self.__execute(statement) > 0
+
+    def __where(self, values: dict[str, Any]) -> list[Any]:
+        """Arma las condiciones que identifican una fila por su clave."""
+        return [
+            self.__table.columns[name] == values[name]
+            for name in self.__key_columns
+        ]
+
+    def __execute(self, statement: Any) -> int:
+        """Ejecuta una sentencia en una transacción.
+
+        Args:
+            statement (Any): Sentencia INSERT, UPDATE o DELETE.
+
+        Returns:
+            int: Cantidad de filas afectadas.
+
+        Raises:
+            ValueError: Si la base rechaza la operación por una
+                restricción (clave repetida, relación inexistente, etc.).
+        """
+        try:
+            with self.__connection.transaction() as session:
+                return session.execute(statement).rowcount
+        except IntegrityError as error:
+            raise ValueError(
+                f"La base de datos rechazó la operación: {error.orig}"
+            ) from error
 
 
 def _get_related(repository: IRepository[T], id_: int, name: str) -> T:
@@ -274,45 +341,47 @@ def _get_related(repository: IRepository[T], id_: int, name: str) -> T:
     return entity
 
 
-class CsvRepository(IRepository[T]):
-    """Repositorio genérico que guarda las entidades en memoria y en CSV."""
+class DbRepository(IRepository[T]):
+    """Repositorio genérico que persiste las entidades en la base de datos.
 
-    # Encabezados del CSV; cada subclase define los suyos.
-    FIELDS: list[str] = []
+    Al crearse lee todas las filas de la tabla y arma las entidades; cada
+    alta, modificación o baja se escribe primero en la base y después en
+    memoria. Se mantiene un único objeto por registro para que las
+    entidades que lo referencian vean siempre los datos actuales.
+    """
 
-    def __init__(self, path: Path) -> None:
-        """Carga en memoria las entidades existentes en el archivo CSV.
+    # Modelo ORM de la tabla; cada subclase define el suyo.
+    MODEL: type[Base] = Base
+
+    def __init__(self, connection: DatabaseConnection) -> None:
+        """Carga en memoria las entidades guardadas en la tabla.
 
         Args:
-            path (Path): Ruta del archivo CSV.
+            connection (DatabaseConnection): Conexión a la base de datos.
         """
-        self.__file: CsvFile = CsvFile(path, self.FIELDS)
+        self.__table: DbTable = DbTable(connection, self.MODEL)
         self.__entities: dict[int, T] = {}
-        for row in self.__file.read():
+        for row in self.__table.read():
             entity = self._from_row(row)
             self.__entities[entity.id] = entity
 
     @abc.abstractmethod
-    def _from_row(self, row: dict[str, str]) -> T:
-        """Construye una entidad a partir de una fila del CSV.
+    def _from_row(self, row: dict[str, Any]) -> T:
+        """Construye una entidad a partir de una fila de la tabla.
 
         Args:
-            row (dict[str, str]): Fila leída del archivo.
+            row (dict[str, Any]): Fila leída de la base de datos.
 
         Returns:
             T: La entidad construida.
         """
 
-    def __save(self) -> None:
-        """Persiste todas las entidades en el archivo CSV."""
-        self.__file.write([entity.to_dict() for entity in self.read_all()])
-
     def create(self, entity: T) -> T:
-        """Agrega la entidad si su ID no existe y la persiste."""
+        """Inserta la entidad si su ID no existe."""
         if entity.id in self.__entities:
             raise ValueError(f"Ya existe un registro con ID {entity.id}.")
+        self.__table.insert(entity.to_dict())
         self.__entities[entity.id] = entity
-        self.__save()
         return entity
 
     def read_by_id(self, id_: int) -> Optional[T]:
@@ -324,177 +393,159 @@ class CsvRepository(IRepository[T]):
         return [self.__entities[key] for key in sorted(self.__entities)]
 
     def update(self, entity: T) -> T:
-        """Reemplaza la entidad con el mismo ID y persiste el cambio."""
+        """Actualiza en la base la fila de la entidad con el mismo ID."""
         if entity.id not in self.__entities:
             raise ValueError(f"No existe un registro con ID {entity.id}.")
+        self.__table.update(entity.to_dict())
         self.__entities[entity.id] = entity
-        self.__save()
         return entity
 
     def delete(self, id_: int) -> bool:
-        """Elimina la entidad con ese ID y persiste el cambio."""
+        """Elimina de la base la fila con ese ID."""
         if id_ not in self.__entities:
             return False
+        self.__table.delete({"id": id_})
         del self.__entities[id_]
-        self.__save()
         return True
 
 
-class GenreRepository(CsvRepository[Genre]):
+class GenreRepository(DbRepository[Genre]):
     """Persistencia de géneros."""
 
-    FIELDS = ["id", "name", "description"]
+    MODEL = GenreModel
 
-    def _from_row(self, row: dict[str, str]) -> Genre:
-        """Construye un Genre desde una fila del CSV."""
-        return Genre(int(row["id"]), row["name"], row["description"])
+    def _from_row(self, row: dict[str, Any]) -> Genre:
+        """Construye un Genre desde una fila de la tabla."""
+        return Genre(row["id"], row["name"], row["description"])
 
 
-class PublisherRepository(CsvRepository[Publisher]):
+class PublisherRepository(DbRepository[Publisher]):
     """Persistencia de editoriales."""
 
-    FIELDS = ["id", "name", "country", "contact"]
+    MODEL = PublisherModel
 
-    def _from_row(self, row: dict[str, str]) -> Publisher:
-        """Construye un Publisher desde una fila del CSV."""
+    def _from_row(self, row: dict[str, Any]) -> Publisher:
+        """Construye un Publisher desde una fila de la tabla."""
         return Publisher(
-            int(row["id"]), row["name"], row["country"], row["contact"]
+            row["id"], row["name"], row["country"], row["contact"]
         )
 
 
-class CurrencyRepository(CsvRepository[Currency]):
+class CurrencyRepository(DbRepository[Currency]):
     """Persistencia de monedas."""
 
-    FIELDS = ["id", "code", "name", "symbol"]
+    MODEL = CurrencyModel
 
-    def _from_row(self, row: dict[str, str]) -> Currency:
-        """Construye un Currency desde una fila del CSV."""
-        return Currency(
-            int(row["id"]), row["code"], row["name"], row["symbol"]
-        )
+    def _from_row(self, row: dict[str, Any]) -> Currency:
+        """Construye un Currency desde una fila de la tabla."""
+        return Currency(row["id"], row["code"], row["name"], row["symbol"])
 
 
-class ExchangeRateTypeRepository(CsvRepository[ExchangeRateType]):
+class ExchangeRateTypeRepository(DbRepository[ExchangeRateType]):
     """Persistencia de tipos de cotización."""
 
-    FIELDS = ["id", "name", "description"]
+    MODEL = ExchangeRateTypeModel
 
-    def _from_row(self, row: dict[str, str]) -> ExchangeRateType:
-        """Construye un ExchangeRateType desde una fila del CSV."""
-        return ExchangeRateType(
-            int(row["id"]), row["name"], row["description"]
-        )
+    def _from_row(self, row: dict[str, Any]) -> ExchangeRateType:
+        """Construye un ExchangeRateType desde una fila de la tabla."""
+        return ExchangeRateType(row["id"], row["name"], row["description"])
 
 
-class BookRepository(CsvRepository[Book]):
+class BookRepository(DbRepository[Book]):
     """Persistencia de libros, resolviendo su editorial y su género."""
 
-    FIELDS = [
-        "id",
-        "isbn",
-        "title",
-        "author",
-        "publication_year",
-        "publisher_id",
-        "genre_id",
-    ]
+    MODEL = BookModel
 
     def __init__(
         self,
-        path: Path,
+        connection: DatabaseConnection,
         publisher_repository: IRepository[Publisher],
         genre_repository: IRepository[Genre],
     ) -> None:
         """Recibe los repositorios necesarios para armar las relaciones.
 
         Args:
-            path (Path): Ruta del archivo CSV.
+            connection (DatabaseConnection): Conexión a la base de datos.
             publisher_repository (IRepository[Publisher]): Editoriales.
             genre_repository (IRepository[Genre]): Géneros.
         """
         self.__publishers: IRepository[Publisher] = publisher_repository
         self.__genres: IRepository[Genre] = genre_repository
-        super().__init__(path)
+        super().__init__(connection)
 
-    def _from_row(self, row: dict[str, str]) -> Book:
-        """Construye un Book desde una fila del CSV."""
+    def _from_row(self, row: dict[str, Any]) -> Book:
+        """Construye un Book desde una fila de la tabla."""
         return Book(
-            int(row["id"]),
+            row["id"],
             row["isbn"],
             row["title"],
             row["author"],
-            int(row["publication_year"]),
-            _get_related(
-                self.__publishers, int(row["publisher_id"]), "editorial"
-            ),
-            _get_related(self.__genres, int(row["genre_id"]), "género"),
+            row["publication_year"],
+            _get_related(self.__publishers, row["publisher_id"], "editorial"),
+            _get_related(self.__genres, row["genre_id"], "género"),
         )
 
 
-class PriceRepository(CsvRepository[Price]):
+class PriceRepository(DbRepository[Price]):
     """Persistencia de precios, resolviendo su libro y su moneda."""
 
-    FIELDS = ["id", "book_id", "currency_id", "amount"]
+    MODEL = PriceModel
 
     def __init__(
         self,
-        path: Path,
+        connection: DatabaseConnection,
         book_repository: IRepository[Book],
         currency_repository: IRepository[Currency],
     ) -> None:
         """Recibe los repositorios necesarios para armar las relaciones.
 
         Args:
-            path (Path): Ruta del archivo CSV.
+            connection (DatabaseConnection): Conexión a la base de datos.
             book_repository (IRepository[Book]): Libros.
             currency_repository (IRepository[Currency]): Monedas.
         """
         self.__books: IRepository[Book] = book_repository
         self.__currencies: IRepository[Currency] = currency_repository
-        super().__init__(path)
+        super().__init__(connection)
 
-    def _from_row(self, row: dict[str, str]) -> Price:
-        """Construye un Price desde una fila del CSV."""
+    def _from_row(self, row: dict[str, Any]) -> Price:
+        """Construye un Price desde una fila de la tabla."""
         return Price(
-            int(row["id"]),
-            _get_related(self.__books, int(row["book_id"]), "libro"),
-            _get_related(
-                self.__currencies, int(row["currency_id"]), "moneda"
-            ),
-            float(row["amount"]),
+            row["id"],
+            _get_related(self.__books, row["book_id"], "libro"),
+            _get_related(self.__currencies, row["currency_id"], "moneda"),
+            row["amount"],
         )
 
 
 class StockRepository(IStockRepository):
     """Persistencia del stock, identificado por el ID del libro."""
 
-    FIELDS: list[str] = ["book_id", "quantity"]
-
-    def __init__(self, path: Path, book_repository: IRepository[Book]) -> None:
-        """Carga el stock existente resolviendo cada libro.
+    def __init__(
+        self,
+        connection: DatabaseConnection,
+        book_repository: IRepository[Book],
+    ) -> None:
+        """Carga el stock guardado resolviendo cada libro.
 
         Args:
-            path (Path): Ruta del archivo CSV.
+            connection (DatabaseConnection): Conexión a la base de datos.
             book_repository (IRepository[Book]): Libros.
         """
-        self.__file: CsvFile = CsvFile(path, self.FIELDS)
+        self.__table: DbTable = DbTable(connection, StockModel)
         self.__stocks: dict[int, Stock] = {}
-        for row in self.__file.read():
-            book = _get_related(book_repository, int(row["book_id"]), "libro")
-            self.__stocks[book.id] = Stock(book, int(row["quantity"]))
-
-    def __save(self) -> None:
-        """Persiste todo el stock en el archivo CSV."""
-        self.__file.write([stock.to_dict() for stock in self.read_all()])
+        for row in self.__table.read():
+            book = _get_related(book_repository, row["book_id"], "libro")
+            self.__stocks[book.id] = Stock(book, row["quantity"])
 
     def create(self, stock: Stock) -> Stock:
-        """Agrega el stock de un libro si todavía no tiene uno."""
+        """Inserta el stock de un libro si todavía no tiene uno."""
         if stock.book_id in self.__stocks:
             raise ValueError(
                 f"El libro con ID {stock.book_id} ya tiene stock."
             )
+        self.__table.insert(stock.to_dict())
         self.__stocks[stock.book_id] = stock
-        self.__save()
         return stock
 
     def read_by_book(self, book_id: int) -> Optional[Stock]:
@@ -506,63 +557,61 @@ class StockRepository(IStockRepository):
         return [self.__stocks[key] for key in sorted(self.__stocks)]
 
     def update(self, stock: Stock) -> Stock:
-        """Reemplaza el stock existente del libro y persiste el cambio."""
+        """Actualiza en la base el stock existente del libro."""
         if stock.book_id not in self.__stocks:
             raise ValueError(
                 f"No hay stock para el libro con ID {stock.book_id}."
             )
+        self.__table.update(stock.to_dict())
         self.__stocks[stock.book_id] = stock
-        self.__save()
         return stock
 
     def delete(self, book_id: int) -> bool:
-        """Elimina el stock del libro y persiste el cambio."""
+        """Elimina de la base el stock del libro."""
         if book_id not in self.__stocks:
             return False
+        self.__table.delete({"book_id": book_id})
         del self.__stocks[book_id]
-        self.__save()
         return True
 
 
 class DollarRateRepository(IDollarRateRepository):
     """Persistencia del histórico de cotizaciones, por tipo y fecha."""
 
-    FIELDS: list[str] = ["rate_type_id", "date", "buy", "sell"]
-
     def __init__(
-        self, path: Path, type_repository: IRepository[ExchangeRateType]
+        self,
+        connection: DatabaseConnection,
+        type_repository: IRepository[ExchangeRateType],
     ) -> None:
-        """Carga las cotizaciones existentes resolviendo cada tipo.
+        """Carga las cotizaciones guardadas resolviendo cada tipo.
 
         Args:
-            path (Path): Ruta del archivo CSV.
+            connection (DatabaseConnection): Conexión a la base de datos.
             type_repository (IRepository[ExchangeRateType]): Tipos.
         """
-        self.__file: CsvFile = CsvFile(path, self.FIELDS)
+        self.__table: DbTable = DbTable(connection, DollarRateModel)
         self.__rates: dict[tuple[int, datetime.date], DollarRate] = {}
-        for row in self.__file.read():
+        for row in self.__table.read():
             rate_type = _get_related(
-                type_repository, int(row["rate_type_id"]), "tipo de cotización"
+                type_repository, row["rate_type_id"], "tipo de cotización"
             )
-            rate = DollarRate(
-                rate_type,
-                datetime.date.fromisoformat(row["date"]),
-                float(row["buy"]),
-                float(row["sell"]),
-            )
+            rate = DollarRate(rate_type, row["date"], row["buy"], row["sell"])
             self.__rates[(rate.rate_type_id, rate.date)] = rate
 
-    def __save(self) -> None:
-        """Persiste todas las cotizaciones ordenadas por fecha y tipo."""
-        self.__file.write([rate.to_dict() for rate in self.read_all()])
+    @staticmethod
+    def __to_values(rate: DollarRate) -> dict[str, Any]:
+        """Devuelve los valores de la fila, con la fecha como date."""
+        values = rate.to_dict()
+        values["date"] = rate.date
+        return values
 
     def create(self, rate: DollarRate) -> DollarRate:
-        """Agrega la cotización si no existe otra del mismo tipo y fecha."""
+        """Inserta la cotización si no existe otra del mismo tipo y fecha."""
         key = (rate.rate_type_id, rate.date)
         if key in self.__rates:
             raise ValueError("Ya existe una cotización para ese tipo y fecha.")
+        self.__table.insert(self.__to_values(rate))
         self.__rates[key] = rate
-        self.__save()
         return rate
 
     def read_by_type_and_date(
@@ -588,19 +637,19 @@ class DollarRateRepository(IDollarRateRepository):
         )
 
     def update(self, rate: DollarRate) -> DollarRate:
-        """Reemplaza la cotización existente del mismo tipo y fecha."""
+        """Actualiza en la base la cotización del mismo tipo y fecha."""
         key = (rate.rate_type_id, rate.date)
         if key not in self.__rates:
             raise ValueError("No existe una cotización para ese tipo y fecha.")
+        self.__table.update(self.__to_values(rate))
         self.__rates[key] = rate
-        self.__save()
         return rate
 
     def delete(self, rate_type_id: int, date: datetime.date) -> bool:
-        """Elimina la cotización del tipo y fecha indicados."""
+        """Elimina de la base la cotización del tipo y fecha indicados."""
         key = (rate_type_id, date)
         if key not in self.__rates:
             return False
+        self.__table.delete({"rate_type_id": rate_type_id, "date": date})
         del self.__rates[key]
-        self.__save()
         return True

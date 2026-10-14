@@ -2,6 +2,12 @@
 
 # Sprint 2
 
+## [Ejercicio 6]
+- Los repositorios pasan a guardar los datos en la base de datos en lugar de los archivos CSV; sus interfaces no cambian, así que servicios y consola siguen igual.
+- Se agrega DbTable, que ejecuta los INSERT, UPDATE y DELETE de cada tabla dentro de una transacción.
+- Si la base rechaza una operación por una restricción, el error se informa como ValueError para que la consola lo muestre.
+- main.py crea la conexión y las tablas, y si la base está vacía la carga con los CSV de precarga mediante la migración.
+
 ## [Ejercicio 5]
 - Se implementa migrate_data, que lee los CSV del Sprint 1, recrea las tablas y carga los datos en la base dentro de una transacción.
 - Durante la migración se genera un archivo .sql por tabla en migrations/sql con las sentencias INSERT, numerado según el orden de carga.
