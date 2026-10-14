@@ -1,0 +1,10 @@
+INSERT INTO genres (id, name, description) VALUES (1, 'Literatura infantil y juvenil', 'Cuspide category');
+INSERT INTO genres (id, name, description) VALUES (2, 'Ficcion moderna y contemporanea', 'Cuspide category');
+INSERT INTO genres (id, name, description) VALUES (3, 'Policiales y de misterio', 'Cuspide category');
+INSERT INTO genres (id, name, description) VALUES (4, 'Psicologia', 'Cuspide category');
+INSERT INTO genres (id, name, description) VALUES (5, 'Meditacion y practicas complementarias', 'Cuspide category');
+INSERT INTO genres (id, name, description) VALUES (6, 'Ficcion contemporanea infantil', 'Cuspide category');
+INSERT INTO genres (id, name, description) VALUES (7, 'Literatura general', 'Cuspide category');
+INSERT INTO genres (id, name, description) VALUES (8, 'Artes', 'Cuspide category');
+INSERT INTO genres (id, name, description) VALUES (9, 'Ciencias y matematicas', 'Cuspide category');
+INSERT INTO genres (id, name, description) VALUES (10, 'Historia y arqueologia', 'Cuspide category');

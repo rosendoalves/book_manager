@@ -39,11 +39,11 @@ class IRepository(abc.ABC, Generic[T]):
         """
 
     @abc.abstractmethod
-    def read_by_id(self, id: int) -> Optional[T]:
+    def read_by_id(self, id_: int) -> Optional[T]:
         """Lee una entidad del repositorio por su ID.
 
         Args:
-            id (int): El ID de la entidad a leer.
+            id_ (int): El ID de la entidad a leer.
 
         Returns:
             Optional[T]: La entidad si se encuentra, None en caso contrario.
@@ -72,11 +72,11 @@ class IRepository(abc.ABC, Generic[T]):
         """
 
     @abc.abstractmethod
-    def delete(self, id: int) -> bool:
+    def delete(self, id_: int) -> bool:
         """Elimina una entidad del repositorio por su ID.
 
         Args:
-            id (int): El ID de la entidad a eliminar.
+            id_ (int): El ID de la entidad a eliminar.
 
         Returns:
             bool: True si la entidad fue eliminada, False si no se encontró.
@@ -254,12 +254,12 @@ class CsvFile:
             writer.writerows(rows)
 
 
-def _get_related(repository: IRepository[T], id: int, name: str) -> T:
+def _get_related(repository: IRepository[T], id_: int, name: str) -> T:
     """Busca una entidad relacionada por ID y falla si no existe.
 
     Args:
         repository (IRepository[T]): Repositorio donde buscar.
-        id (int): ID de la entidad relacionada.
+        id_ (int): ID de la entidad relacionada.
         name (str): Nombre de la entidad, usado en el mensaje de error.
 
     Returns:
@@ -268,9 +268,9 @@ def _get_related(repository: IRepository[T], id: int, name: str) -> T:
     Raises:
         ValueError: Si no existe una entidad con ese ID.
     """
-    entity = repository.read_by_id(id)
+    entity = repository.read_by_id(id_)
     if entity is None:
-        raise ValueError(f"No existe {name} con ID {id}.")
+        raise ValueError(f"No existe {name} con ID {id_}.")
     return entity
 
 
@@ -315,9 +315,9 @@ class CsvRepository(IRepository[T]):
         self.__save()
         return entity
 
-    def read_by_id(self, id: int) -> Optional[T]:
+    def read_by_id(self, id_: int) -> Optional[T]:
         """Devuelve la entidad con ese ID o None."""
-        return self.__entities.get(id)
+        return self.__entities.get(id_)
 
     def read_all(self) -> list[T]:
         """Devuelve todas las entidades ordenadas por ID."""
@@ -331,11 +331,11 @@ class CsvRepository(IRepository[T]):
         self.__save()
         return entity
 
-    def delete(self, id: int) -> bool:
+    def delete(self, id_: int) -> bool:
         """Elimina la entidad con ese ID y persiste el cambio."""
-        if id not in self.__entities:
+        if id_ not in self.__entities:
             return False
-        del self.__entities[id]
+        del self.__entities[id_]
         self.__save()
         return True
 

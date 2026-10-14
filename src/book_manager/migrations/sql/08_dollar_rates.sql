@@ -1,0 +1,10 @@
+INSERT INTO dollar_rates (rate_type_id, date, buy, sell) VALUES (1, '2026-09-28', 1495.0, 1545.0);
+INSERT INTO dollar_rates (rate_type_id, date, buy, sell) VALUES (2, '2026-09-28', 1545.0, 1565.0);
+INSERT INTO dollar_rates (rate_type_id, date, buy, sell) VALUES (3, '2026-09-28', 1544.0, 1556.5);
+INSERT INTO dollar_rates (rate_type_id, date, buy, sell) VALUES (4, '2026-09-28', 1618.2, 1619.6);
+INSERT INTO dollar_rates (rate_type_id, date, buy, sell) VALUES (5, '2026-09-28', 1515.5, 1524.5);
+INSERT INTO dollar_rates (rate_type_id, date, buy, sell) VALUES (6, '2026-09-28', 1613.38, 1616.06);
+INSERT INTO dollar_rates (rate_type_id, date, buy, sell) VALUES (7, '2026-09-28', 1943.5, 2008.5);
+INSERT INTO dollar_rates (rate_type_id, date, buy, sell) VALUES (8, '2026-09-28', 1495.0, 1545.0);
+INSERT INTO dollar_rates (rate_type_id, date, buy, sell) VALUES (9, '2026-09-28', 1495.0, 1550.0);
+INSERT INTO dollar_rates (rate_type_id, date, buy, sell) VALUES (10, '2026-09-28', 1532.0, 1565.0);

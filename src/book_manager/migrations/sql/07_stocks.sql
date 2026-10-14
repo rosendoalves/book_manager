@@ -1,0 +1,11 @@
+INSERT INTO stocks (book_id, quantity) VALUES (1, 1);
+INSERT INTO stocks (book_id, quantity) VALUES (2, 1);
+INSERT INTO stocks (book_id, quantity) VALUES (3, 1);
+INSERT INTO stocks (book_id, quantity) VALUES (4, 1);
+INSERT INTO stocks (book_id, quantity) VALUES (5, 1);
+INSERT INTO stocks (book_id, quantity) VALUES (6, 1);
+INSERT INTO stocks (book_id, quantity) VALUES (7, 1);
+INSERT INTO stocks (book_id, quantity) VALUES (8, 1);
+INSERT INTO stocks (book_id, quantity) VALUES (9, 1);
+INSERT INTO stocks (book_id, quantity) VALUES (10, 1);
+INSERT INTO stocks (book_id, quantity) VALUES (11, 0);

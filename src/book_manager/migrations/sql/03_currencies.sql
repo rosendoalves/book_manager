@@ -1,0 +1,10 @@
+INSERT INTO currencies (id, code, name, symbol) VALUES (1, 'ARS', 'Argentine peso', '$');
+INSERT INTO currencies (id, code, name, symbol) VALUES (2, 'USD', 'US dollar', 'U$s');
+INSERT INTO currencies (id, code, name, symbol) VALUES (3, 'EUR', 'Euro', 'EUR');
+INSERT INTO currencies (id, code, name, symbol) VALUES (4, 'BRL', 'Brazilian real', 'R$');
+INSERT INTO currencies (id, code, name, symbol) VALUES (5, 'CLP', 'Chilean peso', 'CLP$');
+INSERT INTO currencies (id, code, name, symbol) VALUES (6, 'UYU', 'Uruguayan peso', 'UYU$');
+INSERT INTO currencies (id, code, name, symbol) VALUES (7, 'GBP', 'Pound sterling', 'GBP');
+INSERT INTO currencies (id, code, name, symbol) VALUES (8, 'JPY', 'Japanese yen', 'JPY');
+INSERT INTO currencies (id, code, name, symbol) VALUES (9, 'CAD', 'Canadian dollar', 'CAD$');
+INSERT INTO currencies (id, code, name, symbol) VALUES (10, 'CHF', 'Swiss franc', 'CHF');

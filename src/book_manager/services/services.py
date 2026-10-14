@@ -21,6 +21,24 @@ from book_manager.repositories.repositories import (
 )
 
 T = TypeVar("T", bound=BaseEntity)
+R = TypeVar("R", bound=BaseEntity)
+
+
+def _check_registered(
+    repository: IRepository[R], entity: R, name: str
+) -> None:
+    """Verifica que una entidad relacionada esté registrada.
+
+    Args:
+        repository (IRepository[R]): Repositorio donde debe existir.
+        entity (R): Entidad relacionada que se quiere asociar.
+        name (str): Nombre de la entidad, usado en el mensaje de error.
+
+    Raises:
+        ValueError: Si la entidad no está registrada en el repositorio.
+    """
+    if repository.read_by_id(entity.id) is None:
+        raise ValueError(f"No existe {name} con ID {entity.id}.")
 
 
 class CrudService(Generic[T]):
@@ -226,22 +244,30 @@ class BookService(CrudService[Book]):
     def __init__(
         self,
         repository: IRepository[Book],
+        publisher_repository: IRepository[Publisher],
+        genre_repository: IRepository[Genre],
         price_repository: IRepository[Price],
         stock_repository: IStockRepository,
     ) -> None:
-        """Recibe los repositorios de libros, precios y stock.
+        """Recibe los repositorios de libros y de sus relaciones.
 
         Args:
             repository (IRepository[Book]): Libros.
+            publisher_repository (IRepository[Publisher]): Editoriales.
+            genre_repository (IRepository[Genre]): Géneros.
             price_repository (IRepository[Price]): Precios.
             stock_repository (IStockRepository): Stock.
         """
         super().__init__(repository)
+        self.__publishers: IRepository[Publisher] = publisher_repository
+        self.__genres: IRepository[Genre] = genre_repository
         self.__prices: IRepository[Price] = price_repository
         self.__stocks: IStockRepository = stock_repository
 
     def validate(self, entity: Book) -> None:
-        """Impide que dos libros compartan ISBN."""
+        """Valida la editorial y el género, y que el ISBN no se repita."""
+        _check_registered(self.__publishers, entity.publisher, "editorial")
+        _check_registered(self.__genres, entity.genre, "género")
         for existing in self.read_all():
             if existing.isbn == entity.isbn and existing.id != entity.id:
                 raise ValueError(
@@ -265,8 +291,30 @@ class PriceService(CrudService[Price]):
     # Moneda en la que se buscan los precios para cotizarlos en pesos.
     DOLLAR_CODE: str = "USD"
 
+    def __init__(
+        self,
+        repository: IRepository[Price],
+        book_repository: IRepository[Book],
+        currency_repository: IRepository[Currency],
+    ) -> None:
+        """Recibe los repositorios de precios, libros y monedas.
+
+        Args:
+            repository (IRepository[Price]): Precios.
+            book_repository (IRepository[Book]): Libros.
+            currency_repository (IRepository[Currency]): Monedas.
+        """
+        super().__init__(repository)
+        self.__books: IRepository[Book] = book_repository
+        self.__currencies: IRepository[Currency] = currency_repository
+
     def validate(self, entity: Price) -> None:
-        """Impide cargar dos precios del mismo libro en la misma moneda."""
+        """Valida el libro y la moneda, y que no se repita el precio.
+
+        Un libro no puede tener dos precios en la misma moneda.
+        """
+        _check_registered(self.__books, entity.book, "libro")
+        _check_registered(self.__currencies, entity.currency, "moneda")
         for existing in self.read_all():
             same_book = existing.book.id == entity.book.id
             same_currency = existing.currency.id == entity.currency.id
@@ -314,16 +362,23 @@ class PriceService(CrudService[Price]):
 class StockService:
     """Coordina consultas, persistencia y movimientos de stock."""
 
-    def __init__(self, repository: IStockRepository) -> None:
-        """Inicializa el servicio con el repositorio de stock.
+    def __init__(
+        self,
+        repository: IStockRepository,
+        book_repository: IRepository[Book],
+    ) -> None:
+        """Inicializa el servicio con los repositorios de stock y libros.
 
         Args:
             repository (IStockRepository): Repositorio de stock.
+            book_repository (IRepository[Book]): Libros, para validar.
         """
         self.__repository: IStockRepository = repository
+        self.__books: IRepository[Book] = book_repository
 
     def create(self, stock: Stock) -> Stock:
-        """Registra el stock inicial de un libro."""
+        """Valida que el libro exista y registra su stock inicial."""
+        _check_registered(self.__books, stock.book, "libro")
         return self.__repository.create(stock)
 
     def read_by_book(self, book_id: int) -> Optional[Stock]:
@@ -391,16 +446,24 @@ class StockService:
 class DollarRateService:
     """Coordina el CRUD y las consultas del histórico de cotizaciones."""
 
-    def __init__(self, repository: IDollarRateRepository) -> None:
-        """Inicializa el servicio con el repositorio de cotizaciones.
+    def __init__(
+        self,
+        repository: IDollarRateRepository,
+        type_repository: IRepository[ExchangeRateType],
+    ) -> None:
+        """Inicializa el servicio con los repositorios de cotizaciones.
 
         Args:
             repository (IDollarRateRepository): Repositorio de cotizaciones.
+            type_repository (IRepository[ExchangeRateType]): Tipos de
+                cotización, para validar.
         """
         self.__repository: IDollarRateRepository = repository
+        self.__types: IRepository[ExchangeRateType] = type_repository
 
     def create(self, rate: DollarRate) -> DollarRate:
-        """Registra una cotización nueva."""
+        """Valida que el tipo exista y registra una cotización nueva."""
+        _check_registered(self.__types, rate.rate_type, "tipo de cotización")
         return self.__repository.create(rate)
 
     def read_by_type_and_date(

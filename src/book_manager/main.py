@@ -83,11 +83,17 @@ def main(
     currency_service = CurrencyService(currency_repository, price_repository)
     type_service = ExchangeRateTypeService(type_repository, rate_repository)
     book_service = BookService(
-        book_repository, price_repository, stock_repository
+        book_repository,
+        publisher_repository,
+        genre_repository,
+        price_repository,
+        stock_repository,
     )
-    price_service = PriceService(price_repository)
-    stock_service = StockService(stock_repository)
-    rate_service = DollarRateService(rate_repository)
+    price_service = PriceService(
+        price_repository, book_repository, currency_repository
+    )
+    stock_service = StockService(stock_repository, book_repository)
+    rate_service = DollarRateService(rate_repository, type_repository)
 
     console = Console(
         [

@@ -1,0 +1,10 @@
+INSERT INTO publishers (id, name, country, contact) VALUES (1, 'El Ateneo', 'Argentina', '');
+INSERT INTO publishers (id, name, country, contact) VALUES (2, 'Plaza & Janes Editores', 'Not reported', '');
+INSERT INTO publishers (id, name, country, contact) VALUES (3, 'Suma de Letras', 'Not reported', '');
+INSERT INTO publishers (id, name, country, contact) VALUES (4, 'Planeta', 'Not reported', '');
+INSERT INTO publishers (id, name, country, contact) VALUES (5, 'Herder', 'Not reported', '');
+INSERT INTO publishers (id, name, country, contact) VALUES (6, 'Gaia Ediciones', 'Not reported', '');
+INSERT INTO publishers (id, name, country, contact) VALUES (7, 'Contraluz', 'Not reported', '');
+INSERT INTO publishers (id, name, country, contact) VALUES (8, 'Alfaguara', 'Not reported', '');
+INSERT INTO publishers (id, name, country, contact) VALUES (9, 'Catapulta', 'Argentina', '');
+INSERT INTO publishers (id, name, country, contact) VALUES (10, 'Debolsillo', 'Not reported', '');

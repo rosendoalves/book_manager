@@ -1,0 +1,10 @@
+INSERT INTO exchange_rate_types (id, name, description) VALUES (1, 'Oficial (DolarAPI)', 'https://dolarapi.com/v1/dolares/oficial; 2026-09-28 18:00 UTC');
+INSERT INTO exchange_rate_types (id, name, description) VALUES (2, 'Blue (DolarAPI)', 'https://dolarapi.com/v1/dolares/blue; 2026-09-28 20:58 UTC');
+INSERT INTO exchange_rate_types (id, name, description) VALUES (3, 'Bolsa o MEP (DolarAPI)', 'https://dolarapi.com/v1/dolares/bolsa; 2026-09-28 20:58 UTC');
+INSERT INTO exchange_rate_types (id, name, description) VALUES (4, 'Contado con liquidacion (DolarAPI)', 'https://dolarapi.com/v1/dolares/contadoconliqui; 2026-09-28 20:58 UTC');
+INSERT INTO exchange_rate_types (id, name, description) VALUES (5, 'Mayorista (DolarAPI)', 'https://dolarapi.com/v1/dolares/mayorista; 2026-09-28 16:17 UTC');
+INSERT INTO exchange_rate_types (id, name, description) VALUES (6, 'Cripto (DolarAPI)', 'https://dolarapi.com/v1/dolares/cripto; 2026-09-28 20:58 UTC');
+INSERT INTO exchange_rate_types (id, name, description) VALUES (7, 'Tarjeta (DolarAPI)', 'https://dolarapi.com/v1/dolares/tarjeta; 2026-09-28 18:00 UTC');
+INSERT INTO exchange_rate_types (id, name, description) VALUES (8, 'Oficial billete (BNA)', 'https://www.bna.com.ar/Personas; visible update 17:01 local time');
+INSERT INTO exchange_rate_types (id, name, description) VALUES (9, 'Oficial (Bluelytics)', 'https://api.bluelytics.com.ar/v2/latest; 2026-09-28 19:45 UTC-3');
+INSERT INTO exchange_rate_types (id, name, description) VALUES (10, 'Blue (Bluelytics)', 'https://api.bluelytics.com.ar/v2/latest; 2026-09-28 19:45 UTC-3');

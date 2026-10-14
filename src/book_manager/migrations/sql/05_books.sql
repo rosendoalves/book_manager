@@ -1,0 +1,11 @@
+INSERT INTO books (id, isbn, title, author, publication_year, publisher_id, genre_id) VALUES (1, '9789500210041', 'La vaca y la espinaca', 'LYNCH, AGUSTINA', 2019, 1, 1);
+INSERT INTO books (id, isbn, title, author, publication_year, publisher_id, genre_id) VALUES (2, '9789506448394', 'Ellas', 'RIVERO, VIVIANA', 2026, 2, 2);
+INSERT INTO books (id, isbn, title, author, publication_year, publisher_id, genre_id) VALUES (3, '9789877392227', 'La asistenta', 'MCFADDEN, FREIDA', 2024, 3, 3);
+INSERT INTO books (id, isbn, title, author, publication_year, publisher_id, genre_id) VALUES (4, '9789504977629', 'Verity', 'HOOVER, COLLEEN', 2022, 4, 3);
+INSERT INTO books (id, isbn, title, author, publication_year, publisher_id, genre_id) VALUES (5, '9789506446567', 'Antes de que se enfrie el cafe', 'KAWAGUCHI, TOSHIKAZU', 2022, 2, 2);
+INSERT INTO books (id, isbn, title, author, publication_year, publisher_id, genre_id) VALUES (6, '9788425432026', 'El hombre en busca de sentido', 'FRANKL, VIKTOR E.', 2016, 5, 4);
+INSERT INTO books (id, isbn, title, author, publication_year, publisher_id, genre_id) VALUES (7, '9788484456810', 'Este dolor no es mio', 'WOLYNN, MARK', 2018, 6, 5);
+INSERT INTO books (id, isbn, title, author, publication_year, publisher_id, genre_id) VALUES (8, '9788418945182', 'La hipotesis del amor', 'HAZELWOOD, ALI', 2024, 7, 6);
+INSERT INTO books (id, isbn, title, author, publication_year, publisher_id, genre_id) VALUES (9, '9789877386943', 'Cadaver exquisito', 'BAZTERRICA, AGUSTINA', 2023, 8, 2);
+INSERT INTO books (id, isbn, title, author, publication_year, publisher_id, genre_id) VALUES (10, '9789878153308', 'El principito mini (by Pablo Bernasconi)', 'DE SAINT-EXUPERY, ANTOINE', 2025, 9, 1);
+INSERT INTO books (id, isbn, title, author, publication_year, publisher_id, genre_id) VALUES (11, '9789877254587', 'El extranjero', 'CAMUS, ALBERT', 2021, 10, 7);

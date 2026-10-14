@@ -2,6 +2,15 @@
 
 # Sprint 2
 
+## [Ejercicio 5]
+- Se implementa migrate_data, que lee los CSV del Sprint 1, recrea las tablas y carga los datos en la base dentro de una transacción.
+- Durante la migración se genera un archivo .sql por tabla en migrations/sql con las sentencias INSERT, numerado según el orden de carga.
+- Se puede ejecutar con python -m book_manager.migrations.migrations.
+- Correcciones de la devolución del Sprint 1:
+  - Se renombra el parámetro id a id_ en entidades y repositorios para no tapar la función id() de Python.
+  - Los servicios validan que las entidades relacionadas estén registradas: editorial y género del libro, libro y moneda del precio, libro del stock y tipo de la cotización.
+  - Se activan las claves foráneas en SQLite para que la base rechace relaciones inexistentes.
+
 ## [Ejercicio 4]
 - Se crean los modelos ORM de las ocho tablas del sistema: genres, publishers, currencies, exchange_rate_types, books, prices, stocks y dollar_rates.
 - Se definen claves foráneas y relaciones entre libros, editoriales, géneros, precios, monedas, stock y cotizaciones.

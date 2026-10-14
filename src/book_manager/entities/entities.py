@@ -74,13 +74,13 @@ def _validate_amount(value: float, field: str) -> float:
 class BaseEntity(abc.ABC):
     """Clase base abstracta para las entidades identificadas por un ID."""
 
-    def __init__(self, id: int) -> None:
+    def __init__(self, id_: int) -> None:
         """Inicializa la entidad con su ID, que no puede modificarse luego.
 
         Args:
-            id (int): Identificador único de la entidad.
+            id_ (int): Identificador único de la entidad.
         """
-        self.__id: int = _validate_positive_int(id, "id")
+        self.__id: int = _validate_positive_int(id_, "id")
 
     @property
     def id(self) -> int:
@@ -106,15 +106,15 @@ class BaseEntity(abc.ABC):
 class Genre(BaseEntity):
     """Categoría literaria a la que pertenece un libro."""
 
-    def __init__(self, id: int, name: str, description: str = "") -> None:
+    def __init__(self, id_: int, name: str, description: str = "") -> None:
         """Crea un género.
 
         Args:
-            id (int): Identificador del género.
+            id_ (int): Identificador del género.
             name (str): Nombre del género.
             description (str): Descripción opcional.
         """
-        super().__init__(id)
+        super().__init__(id_)
         self.name = name
         self.description = description
 
@@ -160,17 +160,17 @@ class Publisher(BaseEntity):
     """Editorial o distribuidora que provee los libros a la librería."""
 
     def __init__(
-        self, id: int, name: str, country: str, contact: str = ""
+        self, id_: int, name: str, country: str, contact: str = ""
     ) -> None:
         """Crea una editorial.
 
         Args:
-            id (int): Identificador de la editorial.
+            id_ (int): Identificador de la editorial.
             name (str): Nombre de la editorial.
             country (str): País de origen.
             contact (str): Email o teléfono de contacto, opcional.
         """
-        super().__init__(id)
+        super().__init__(id_)
         self.name = name
         self.country = country
         self.contact = contact
@@ -228,16 +228,16 @@ class Publisher(BaseEntity):
 class Currency(BaseEntity):
     """Moneda en la que se puede expresar un precio (ARS, USD, etc.)."""
 
-    def __init__(self, id: int, code: str, name: str, symbol: str) -> None:
+    def __init__(self, id_: int, code: str, name: str, symbol: str) -> None:
         """Crea una moneda.
 
         Args:
-            id (int): Identificador de la moneda.
+            id_ (int): Identificador de la moneda.
             code (str): Código ISO 4217 de tres letras.
             name (str): Nombre de la moneda.
             symbol (str): Símbolo con el que se muestra.
         """
-        super().__init__(id)
+        super().__init__(id_)
         self.code = code
         self.name = name
         self.symbol = symbol
@@ -298,15 +298,15 @@ class Currency(BaseEntity):
 class ExchangeRateType(BaseEntity):
     """Tipo de cotización del dólar (Oficial, Blue, MEP, etc.)."""
 
-    def __init__(self, id: int, name: str, description: str = "") -> None:
+    def __init__(self, id_: int, name: str, description: str = "") -> None:
         """Crea un tipo de cotización.
 
         Args:
-            id (int): Identificador del tipo.
+            id_ (int): Identificador del tipo.
             name (str): Nombre del tipo de cotización.
             description (str): Descripción opcional, por ejemplo la fuente.
         """
-        super().__init__(id)
+        super().__init__(id_)
         self.name = name
         self.description = description
 
@@ -353,7 +353,7 @@ class Book(BaseEntity):
 
     def __init__(
         self,
-        id: int,
+        id_: int,
         isbn: str,
         title: str,
         author: str,
@@ -364,7 +364,7 @@ class Book(BaseEntity):
         """Crea un libro relacionado con su editorial y su género.
 
         Args:
-            id (int): Identificador del libro.
+            id_ (int): Identificador del libro.
             isbn (str): ISBN de 10 o 13 dígitos.
             title (str): Título del libro.
             author (str): Autor o autores.
@@ -372,7 +372,7 @@ class Book(BaseEntity):
             publisher (Publisher): Editorial que provee el libro.
             genre (Genre): Género literario.
         """
-        super().__init__(id)
+        super().__init__(id_)
         self.isbn = isbn
         self.title = title
         self.author = author
@@ -491,17 +491,17 @@ class Price(BaseEntity):
     """Valor monetario de un libro expresado en una moneda determinada."""
 
     def __init__(
-        self, id: int, book: Book, currency: Currency, amount: float
+        self, id_: int, book: Book, currency: Currency, amount: float
     ) -> None:
         """Crea un precio para un libro en una moneda.
 
         Args:
-            id (int): Identificador del precio.
+            id_ (int): Identificador del precio.
             book (Book): Libro al que corresponde.
             currency (Currency): Moneda del precio.
             amount (float): Importe, mayor o igual a cero.
         """
-        super().__init__(id)
+        super().__init__(id_)
         self.book = book
         self.currency = currency
         self.amount = amount

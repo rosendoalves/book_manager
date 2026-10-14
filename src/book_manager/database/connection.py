@@ -2,9 +2,9 @@
 
 from pathlib import Path
 from types import TracebackType
-from typing import Optional
+from typing import Any, Optional
 
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "book_manager.db"
@@ -82,9 +82,31 @@ class DatabaseConnection:
         """
         self.__url = url or f"sqlite:///{DEFAULT_DB_PATH.as_posix()}"
         self.__engine = create_engine(self.__url, echo=echo)
+        if self.__engine.dialect.name == "sqlite":
+            event.listen(
+                self.__engine, "connect", self._enable_sqlite_foreign_keys
+            )
         self.__session_factory = sessionmaker(
             bind=self.__engine, expire_on_commit=False
         )
+
+    @staticmethod
+    def _enable_sqlite_foreign_keys(
+        dbapi_connection: Any, connection_record: Any
+    ) -> None:
+        """Activa las claves foráneas en cada conexión nueva a SQLite.
+
+        SQLite no controla las claves foráneas salvo que se le pida en
+        cada conexión; sin esto aceptaría, por ejemplo, un libro con una
+        editorial inexistente.
+
+        Args:
+            dbapi_connection (Any): Conexión de bajo nivel de SQLite.
+            connection_record (Any): Registro del pool (no se usa).
+        """
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
     @property
     def url(self) -> str:
