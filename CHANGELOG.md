@@ -2,6 +2,14 @@
 
 # Sprint 2
 
+## [Ejercicio 7]
+- Se agrega fetch_rates en DollarRateService, que descarga las cotizaciones de la API del dólar y las registra en la base de datos.
+- La URL de la API se lee de la variable API_URL del archivo .env mediante python-dotenv.
+- Cada cotización se asocia a su tipo según la casa de la API; si el tipo no existe se crea, y si ya hay una cotización de ese tipo en la fecha se actualizan sus valores.
+- La fecha se toma de la última actualización informada por la API, en hora argentina.
+- Se agregan requests y python-dotenv a requirements.txt.
+- Se versiona el archivo .env, que solo contiene la URL pública de la API, para que la aplicación funcione al clonar el repositorio.
+
 ## [Ejercicio 6]
 - Los repositorios pasan a guardar los datos en la base de datos en lugar de los archivos CSV; sus interfaces no cambian, así que servicios y consola siguen igual.
 - Se agrega DbTable, que ejecuta los INSERT, UPDATE y DELETE de cada tabla dentro de una transacción.

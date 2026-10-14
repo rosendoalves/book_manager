@@ -1,7 +1,11 @@
 """Servicios de aplicación: reglas de negocio sobre los repositorios."""
 
 import datetime
-from typing import Generic, Optional, TypeVar
+import os
+from typing import Any, Generic, Optional, TypeVar
+
+import requests
+from dotenv import load_dotenv
 
 from book_manager.entities.entities import (
     BaseEntity,
@@ -446,6 +450,11 @@ class StockService:
 class DollarRateService:
     """Coordina el CRUD y las consultas del histórico de cotizaciones."""
 
+    # Zona horaria de Argentina, para fechar las cotizaciones de la API.
+    ARGENTINA_TZ: datetime.timezone = datetime.timezone(
+        datetime.timedelta(hours=-3)
+    )
+
     def __init__(
         self,
         repository: IDollarRateRepository,
@@ -512,3 +521,84 @@ class DollarRateService:
     def delete(self, rate_type_id: int, date: datetime.date) -> bool:
         """Elimina una cotización por su clave compuesta."""
         return self.__repository.delete(rate_type_id, date)
+
+    def fetch_rates(self) -> list[DollarRate]:
+        """Busca, descarga y registra las cotizaciones de la API del dólar.
+
+        La URL se lee de la variable API_URL del archivo .env. Cada
+        cotización se asocia al tipo cuya descripción empieza con la URL
+        de su casa (por ejemplo .../dolares/blue); si no existe, se crea.
+        Si ya hay una cotización de ese tipo en esa fecha, se actualizan
+        sus valores.
+
+        Returns:
+            list[DollarRate]: Las cotizaciones registradas o actualizadas.
+
+        Raises:
+            ValueError: Si falta API_URL o no se pudo consultar la API.
+        """
+        load_dotenv()
+        api_url = os.getenv("API_URL", "").rstrip("/")
+        if not api_url:
+            raise ValueError("Falta la variable API_URL en el archivo .env.")
+        saved = []
+        for item in self.__download(api_url):
+            buy, sell = item.get("compra"), item.get("venta")
+            if buy is None or sell is None or sell < buy:
+                continue
+            rate_type = self.__find_or_create_type(
+                f"{api_url}/{item['casa']}", f"{item['nombre']} (DolarAPI)"
+            )
+            date = (
+                datetime.datetime.fromisoformat(item["fechaActualizacion"])
+                .astimezone(self.ARGENTINA_TZ)
+                .date()
+            )
+            if self.read_by_type_and_date(rate_type.id, date) is None:
+                saved.append(
+                    self.create(DollarRate(rate_type, date, buy, sell))
+                )
+            else:
+                saved.append(
+                    self.update_values(rate_type.id, date, buy, sell)
+                )
+        return saved
+
+    @staticmethod
+    def __download(api_url: str) -> list[dict[str, Any]]:
+        """Descarga la lista de cotizaciones de la API.
+
+        Args:
+            api_url (str): URL de la API.
+
+        Returns:
+            list[dict[str, Any]]: Cotizaciones tal como las devuelve la API.
+
+        Raises:
+            ValueError: Si la API no responde o devuelve un error.
+        """
+        try:
+            response = requests.get(api_url, timeout=10)
+            response.raise_for_status()
+            return response.json()
+        except requests.RequestException as error:
+            raise ValueError(
+                f"No se pudo consultar la API: {error}"
+            ) from error
+
+    def __find_or_create_type(self, url: str, name: str) -> ExchangeRateType:
+        """Busca el tipo de cotización de una casa o lo crea si no existe.
+
+        Args:
+            url (str): URL de la casa en la API; identifica al tipo.
+            name (str): Nombre a usar si hay que crear el tipo.
+
+        Returns:
+            ExchangeRateType: El tipo encontrado o creado.
+        """
+        types = self.__types.read_all()
+        for rate_type in types:
+            if rate_type.description.split(";")[0].strip() == url:
+                return rate_type
+        next_id = max((rate_type.id for rate_type in types), default=0) + 1
+        return self.__types.create(ExchangeRateType(next_id, name, url))
