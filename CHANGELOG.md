@@ -1,5 +1,15 @@
 # Changelog
 
+# Sprint 2
+
+## [Ejercicio 1]
+- Se crea la rama Sprint_2 a partir de Sprint_1.
+- Se agregan los paquetes database, models y migrations con sus módulos iniciales (connection.py, models.py y migrations.py).
+- Se agrega la carpeta migrations/sql para los archivos .sql de la migración.
+- Se agrega .gitignore para no versionar el archivo .env.
+
+# Sprint 1
+
 ## [Ejercicio 7]
 - Se implementa main.py como punto de entrada de la aplicación.
 - Se inicializan los repositorios en orden de dependencias, se conectan con sus servicios y se lanza la consola.
