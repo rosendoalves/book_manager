@@ -2,6 +2,12 @@
 
 # Sprint 2
 
+## [Ejercicio 4]
+- Se crean los modelos ORM de las ocho tablas del sistema: genres, publishers, currencies, exchange_rate_types, books, prices, stocks y dollar_rates.
+- Se definen claves foráneas y relaciones entre libros, editoriales, géneros, precios, monedas, stock y cotizaciones.
+- Se agregan restricciones: ISBN y código de moneda únicos, un precio por libro y moneda, importes y cantidades no negativos, y venta mayor o igual a la compra.
+- Se agrega la función create_tables para crear las tablas en la base de datos.
+
 ## [Ejercicio 3]
 - Se implementa el context manager Transaction, que entrega una sesión y al salir confirma los cambios o los revierte si hubo un error.
 - Se agrega DatabaseConnection.transaction() para abrir una transacción con un bloque with.
