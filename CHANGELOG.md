@@ -2,6 +2,10 @@
 
 # Sprint 2
 
+## [Ejercicio 3]
+- Se implementa el context manager Transaction, que entrega una sesión y al salir confirma los cambios o los revierte si hubo un error.
+- Se agrega DatabaseConnection.transaction() para abrir una transacción con un bloque with.
+
 ## [Ejercicio 2]
 - Se implementa la clase DatabaseConnection, que crea el motor de SQLAlchemy y abre sesiones de trabajo.
 - Por defecto usa un archivo SQLite dentro del paquete database; acepta cualquier URL de conexión.

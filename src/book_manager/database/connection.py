@@ -1,11 +1,68 @@
 """Conexión a la base de datos con SQLAlchemy."""
 
 from pathlib import Path
+from types import TracebackType
+from typing import Optional
 
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "book_manager.db"
+
+
+class Transaction:
+    """Context manager que confirma o revierte una sesión de trabajo.
+
+    Al salir del bloque ``with`` sin errores confirma los cambios
+    (commit); si ocurre una excepción los revierte (rollback) y la
+    deja propagar. En ambos casos cierra la sesión.
+
+    Ejemplo:
+        with connection.transaction() as session:
+            session.add(model)
+    """
+
+    def __init__(self, session: Session) -> None:
+        """Guarda la sesión que se va a administrar.
+
+        Args:
+            session (Session): Sesión abierta de SQLAlchemy.
+        """
+        self.__session = session
+
+    def __enter__(self) -> Session:
+        """Entrega la sesión para usarla dentro del bloque ``with``.
+
+        Returns:
+            Session: La sesión administrada.
+        """
+        return self.__session
+
+    def __exit__(
+        self,
+        exc_type: Optional[type[BaseException]],
+        exc_value: Optional[BaseException],
+        traceback: Optional[TracebackType],
+    ) -> bool:
+        """Confirma o revierte los cambios y cierra la sesión.
+
+        Args:
+            exc_type (Optional[type[BaseException]]): Tipo de la excepción
+                ocurrida dentro del bloque, o None.
+            exc_value (Optional[BaseException]): Excepción ocurrida, o None.
+            traceback (Optional[TracebackType]): Traza de la excepción.
+
+        Returns:
+            bool: Siempre False, para que la excepción se propague.
+        """
+        try:
+            if exc_type is None:
+                self.__session.commit()
+            else:
+                self.__session.rollback()
+        finally:
+            self.__session.close()
+        return False
 
 
 class DatabaseConnection:
@@ -46,6 +103,14 @@ class DatabaseConnection:
             Session: Sesión nueva; quien la abre debe cerrarla.
         """
         return self.__session_factory()
+
+    def transaction(self) -> "Transaction":
+        """Crea un context manager que agrupa operaciones en una transacción.
+
+        Returns:
+            Transaction: Context manager que entrega una sesión abierta.
+        """
+        return Transaction(self.new_session())
 
     def test_connection(self) -> bool:
         """Verifica que la base de datos responda a una consulta simple.
