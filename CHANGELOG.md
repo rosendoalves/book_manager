@@ -1,5 +1,12 @@
 # Changelog
 
+# Sprint 3
+
+## [Ejercicio 1]
+- Se crea la rama Sprint_3 a partir de Sprint_2.
+- Se agrega el paquete scraper con la estructura de Scrapy: settings.py, items.py, loaders.py, pipelines.py y el paquete spiders con cuspide.py.
+- Se agrega la carpeta reportes para los reportes en Excel generados.
+
 # Sprint 2
 
 ## [Ejercicio 8]
