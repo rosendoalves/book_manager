@@ -2,6 +2,11 @@
 
 # Sprint 3
 
+## [Ejercicio 2]
+- Se agrega load_from_sql en migrations.py, que carga los datos en la base ejecutando los archivos .sql de migrations/sql.
+- Recrea las tablas y ejecuta los archivos en el orden de su numeración dentro de una transacción: si una sentencia falla no se carga ninguna.
+- Si la carpeta no tiene archivos .sql informa el error con FileNotFoundError.
+
 ## [Ejercicio 1]
 - Se crea la rama Sprint_3 a partir de Sprint_2.
 - Se agrega el paquete scraper con la estructura de Scrapy: settings.py, items.py, loaders.py, pipelines.py y el paquete spiders con cuspide.py.
