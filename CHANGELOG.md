@@ -2,6 +2,11 @@
 
 # Sprint 3
 
+## [Ejercicio 5]
+- Se agrega export_report en WebPriceService, que genera un reporte en Excel con libro, precio interno, precio web, diferencia y fecha de extracción.
+- Los reportes se guardan en la carpeta reportes y no se versionan.
+- Se agrega openpyxl a requirements.txt.
+
 ## [Ejercicio 4]
 - Se compara el precio web con el precio interno en pesos y se genera una alerta cuando la diferencia supera el porcentaje indicado.
 - El porcentaje se recibe antes de cada ejecución del scraper en run_spider.

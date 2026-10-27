@@ -8,6 +8,8 @@ from typing import Any, Generic, Optional, TypeVar
 
 import requests
 from dotenv import load_dotenv
+from openpyxl import Workbook
+from openpyxl.styles import Font
 
 from book_manager.entities.entities import (
     BaseEntity,
@@ -462,6 +464,9 @@ class PriceService(CrudService[Price]):
 class WebPriceService(CrudService[WebPrice]):
     """Operaciones para los datos extraídos de la web de Cúspide."""
 
+    # Carpeta donde se guardan los reportes en Excel.
+    REPORTS_DIR: Path = Path(__file__).resolve().parent.parent / "reportes"
+
     def __init__(
         self,
         repository: IRepository[WebPrice],
@@ -602,6 +607,69 @@ class WebPriceService(CrudService[WebPrice]):
                     ]
                 )
         return len(alerts)
+
+    def export_report(self, folder: Optional[Path] = None) -> Path:
+        """Genera el reporte en Excel de precios internos y precios web.
+
+        Incluye todos los precios web registrados, del más reciente al más
+        antiguo. Si un libro no tiene precio interno en pesos, el precio
+        interno y la diferencia quedan vacíos.
+
+        Args:
+            folder (Optional[Path]): Carpeta del reporte. Por defecto, la
+                carpeta reportes.
+
+        Returns:
+            Path: Ruta del archivo generado.
+        """
+        folder = Path(folder) if folder else self.REPORTS_DIR
+        stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        path = folder / f"web_price_report_{stamp}.xlsx"
+
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Precios web"
+        sheet.append(
+            [
+                "Libro",
+                "Precio interno",
+                "Precio web",
+                "Diferencia",
+                "Fecha de extracción",
+            ]
+        )
+        for cell in sheet[1]:
+            cell.font = Font(bold=True)
+        web_prices = sorted(
+            self.read_all(), key=lambda web_price: web_price.extracted_at,
+            reverse=True,
+        )
+        for web_price in web_prices:
+            internal = self.__internal_price(web_price.book.id)
+            difference = (
+                None if internal is None
+                else round(web_price.price - internal, 2)
+            )
+            sheet.append(
+                [
+                    web_price.book.title,
+                    internal,
+                    web_price.price,
+                    difference,
+                    web_price.extracted_at.replace(microsecond=0),
+                ]
+            )
+        # Formato de moneda para los importes y de fecha para la extracción.
+        for row in sheet.iter_rows(min_row=2):
+            for cell in row[1:4]:
+                cell.number_format = "#,##0.00"
+            row[4].number_format = "dd/mm/yyyy hh:mm"
+        for column, width in zip("ABCDE", (45, 16, 16, 16, 20)):
+            sheet.column_dimensions[column].width = width
+
+        path.parent.mkdir(parents=True, exist_ok=True)
+        workbook.save(path)
+        return path
 
 
 class StockService:

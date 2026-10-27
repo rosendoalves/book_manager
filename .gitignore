@@ -2,3 +2,4 @@
 __pycache__/
 src/book_manager/exports/
 .env.local
+src/book_manager/reportes/*.xlsx
