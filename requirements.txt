@@ -2,3 +2,4 @@ SQLAlchemy
 psycopg[binary]
 requests
 python-dotenv
+scrapy

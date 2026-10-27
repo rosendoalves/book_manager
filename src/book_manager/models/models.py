@@ -9,11 +9,13 @@ import datetime
 from sqlalchemy import (
     CheckConstraint,
     Date,
+    DateTime,
     Engine,
     ForeignKey,
     Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -116,6 +118,9 @@ class BookModel(Base):
     genre: Mapped[GenreModel] = relationship(back_populates="books")
     prices: Mapped[list["PriceModel"]] = relationship(back_populates="book")
     stock: Mapped["StockModel"] = relationship(back_populates="book")
+    web_prices: Mapped[list["WebPriceModel"]] = relationship(
+        back_populates="book"
+    )
 
 
 class PriceModel(Base):
@@ -140,6 +145,38 @@ class PriceModel(Base):
 
     book: Mapped[BookModel] = relationship(back_populates="prices")
     currency: Mapped[CurrencyModel] = relationship(back_populates="prices")
+
+
+class WebPriceModel(Base):
+    """Tabla de datos extraídos de la web de Cúspide para cada libro."""
+
+    __tablename__ = "web_prices"
+    __table_args__ = (
+        CheckConstraint("price >= 0", name="ck_web_prices_price"),
+        CheckConstraint("price_usd >= 0", name="ck_web_prices_price_usd"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    book_id: Mapped[int] = mapped_column(
+        ForeignKey("books.id", ondelete="RESTRICT"), nullable=False
+    )
+    price: Mapped[float] = mapped_column(_money(), nullable=False)
+    price_usd: Mapped[float] = mapped_column(
+        _money(), nullable=False, default=0
+    )
+    image_url: Mapped[str] = mapped_column(
+        String(500), nullable=False, default=""
+    )
+    payment_methods: Mapped[str] = mapped_column(
+        Text, nullable=False, default=""
+    )
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    url: Mapped[str] = mapped_column(String(500), nullable=False)
+    extracted_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, nullable=False
+    )
+
+    book: Mapped[BookModel] = relationship(back_populates="web_prices")
 
 
 class StockModel(Base):

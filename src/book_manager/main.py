@@ -18,6 +18,7 @@ from book_manager.repositories.repositories import (
     PriceRepository,
     PublisherRepository,
     StockRepository,
+    WebPriceRepository,
 )
 from book_manager.services.services import (
     BookService,
@@ -94,6 +95,7 @@ def main(
         connection, book_repository, currency_repository
     )
     stock_repository = StockRepository(connection, book_repository)
+    web_price_repository = WebPriceRepository(connection, book_repository)
     rate_repository = DollarRateRepository(connection, type_repository)
 
     genre_service = GenreService(genre_repository, book_repository)
@@ -108,6 +110,7 @@ def main(
         genre_repository,
         price_repository,
         stock_repository,
+        web_price_repository,
     )
     price_service = PriceService(
         price_repository, book_repository, currency_repository

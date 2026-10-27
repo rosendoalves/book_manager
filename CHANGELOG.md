@@ -2,6 +2,12 @@
 
 # Sprint 3
 
+## [Ejercicio 3]
+- Se implementa CuspideSpider con Scrapy, que busca cada título del catálogo y toma los 10 primeros resultados.
+- Obtiene precio, url de la imagen, formas de pago y descripción detallada.
+- Se agregan BookLoader y los pipelines que filtran por catálogo y guardan los datos en la tabla web_prices.
+- Se agrega scrapy a requirements.txt.
+
 ## [Ejercicio 2]
 - Se agrega load_from_sql en migrations.py, que carga los datos en la base ejecutando los archivos .sql de migrations/sql.
 - Recrea las tablas y ejecuta los archivos en el orden de su numeración dentro de una transacción: si una sentencia falla no se carga ninguna.

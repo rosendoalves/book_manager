@@ -563,6 +563,161 @@ class Price(BaseEntity):
         )
 
 
+class WebPrice(BaseEntity):
+    """Datos de un libro obtenidos del sitio web de Cúspide."""
+
+    def __init__(
+        self,
+        id_: int,
+        book: Book,
+        price: float,
+        price_usd: float,
+        image_url: str,
+        payment_methods: str,
+        description: str,
+        url: str,
+        extracted_at: datetime.datetime,
+    ) -> None:
+        """Crea el registro de lo extraído de la web para un libro.
+
+        Args:
+            id_ (int): Identificador del registro.
+            book (Book): Libro del catálogo al que corresponde.
+            price (float): Precio en pesos publicado en la web.
+            price_usd (float): Precio en dólares, 0 si la web no lo muestra.
+            image_url (str): URL de la imagen de la tapa.
+            payment_methods (str): Formas de pago separadas por "; ".
+            description (str): Descripción detallada del libro.
+            url (str): URL de la página del producto.
+            extracted_at (datetime.datetime): Fecha y hora de la extracción.
+        """
+        super().__init__(id_)
+        self.book = book
+        self.price = price
+        self.price_usd = price_usd
+        self.image_url = image_url
+        self.payment_methods = payment_methods
+        self.description = description
+        self.url = url
+        self.extracted_at = extracted_at
+
+    @property
+    def book(self) -> Book:
+        """Libro del catálogo al que corresponde el precio web."""
+        return self.__book
+
+    @book.setter
+    def book(self, value: Book) -> None:
+        """Valida que el libro sea un objeto Book."""
+        if not isinstance(value, Book):
+            raise TypeError("El libro debe ser un objeto Book.")
+        self.__book: Book = value
+
+    @property
+    def price(self) -> float:
+        """Precio en pesos publicado en la web."""
+        return self.__price
+
+    @price.setter
+    def price(self, value: float) -> None:
+        """Valida y asigna el precio en pesos."""
+        self.__price: float = _validate_amount(value, "price")
+
+    @property
+    def price_usd(self) -> float:
+        """Precio en dólares publicado en la web (0 si no se muestra)."""
+        return self.__price_usd
+
+    @price_usd.setter
+    def price_usd(self, value: float) -> None:
+        """Valida y asigna el precio en dólares."""
+        self.__price_usd: float = _validate_amount(value, "price_usd")
+
+    @property
+    def image_url(self) -> str:
+        """URL de la imagen de la tapa."""
+        return self.__image_url
+
+    @image_url.setter
+    def image_url(self, value: str) -> None:
+        """Asigna la URL de la imagen, que puede faltar."""
+        self.__image_url: str = _validate_optional_text(value)
+
+    @property
+    def payment_methods(self) -> str:
+        """Formas de pago, separadas por punto y coma."""
+        return self.__payment_methods
+
+    @payment_methods.setter
+    def payment_methods(self, value: str) -> None:
+        """Asigna las formas de pago, que pueden faltar."""
+        self.__payment_methods: str = _validate_optional_text(value)
+
+    @property
+    def description(self) -> str:
+        """Descripción detallada del libro."""
+        return self.__description
+
+    @description.setter
+    def description(self, value: str) -> None:
+        """Asigna la descripción, que puede faltar."""
+        self.__description: str = _validate_optional_text(value)
+
+    @property
+    def url(self) -> str:
+        """URL de la página del producto."""
+        return self.__url
+
+    @url.setter
+    def url(self, value: str) -> None:
+        """Valida y asigna la URL del producto."""
+        self.__url: str = _validate_text(value, "url")
+
+    @property
+    def extracted_at(self) -> datetime.datetime:
+        """Fecha y hora en que se extrajeron los datos."""
+        return self.__extracted_at
+
+    @extracted_at.setter
+    def extracted_at(self, value: datetime.datetime) -> None:
+        """Valida que la fecha de extracción sea un datetime."""
+        if not isinstance(value, datetime.datetime):
+            raise TypeError("La fecha debe ser un objeto datetime.")
+        self.__extracted_at: datetime.datetime = value
+
+    def to_dict(self) -> dict[str, Any]:
+        """Devuelve el registro como diccionario, con el libro por ID."""
+        return {
+            "id": self.id,
+            "book_id": self.book.id,
+            "price": self.price,
+            "price_usd": self.price_usd,
+            "image_url": self.image_url,
+            "payment_methods": self.payment_methods,
+            "description": self.description,
+            "url": self.url,
+            "extracted_at": self.extracted_at,
+        }
+
+    def update_from(self, other: "WebPrice") -> None:
+        """Copia todos los datos editables de otro registro web."""
+        self.book = other.book
+        self.price = other.price
+        self.price_usd = other.price_usd
+        self.image_url = other.image_url
+        self.payment_methods = other.payment_methods
+        self.description = other.description
+        self.url = other.url
+        self.extracted_at = other.extracted_at
+
+    def __str__(self) -> str:
+        """Representación legible del precio web."""
+        return (
+            f"[{self.id}] {self.book.title}: $ {self.price:,.2f} "
+            f"(U$s {self.price_usd:,.2f}) - {self.extracted_at:%d/%m/%Y}"
+        )
+
+
 class Stock:
     """Cantidad disponible de un libro. Se identifica por el libro."""
 

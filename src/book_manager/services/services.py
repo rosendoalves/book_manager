@@ -19,6 +19,7 @@ from book_manager.entities.entities import (
     Price,
     Publisher,
     Stock,
+    WebPrice,
 )
 from book_manager.repositories.repositories import (
     IDollarRateRepository,
@@ -254,6 +255,7 @@ class BookService(CrudService[Book]):
         genre_repository: IRepository[Genre],
         price_repository: IRepository[Price],
         stock_repository: IStockRepository,
+        web_price_repository: IRepository[WebPrice],
     ) -> None:
         """Recibe los repositorios de libros y de sus relaciones.
 
@@ -263,12 +265,14 @@ class BookService(CrudService[Book]):
             genre_repository (IRepository[Genre]): Géneros.
             price_repository (IRepository[Price]): Precios.
             stock_repository (IStockRepository): Stock.
+            web_price_repository (IRepository[WebPrice]): Precios web.
         """
         super().__init__(repository)
         self.__publishers: IRepository[Publisher] = publisher_repository
         self.__genres: IRepository[Genre] = genre_repository
         self.__prices: IRepository[Price] = price_repository
         self.__stocks: IStockRepository = stock_repository
+        self.__web_prices: IRepository[WebPrice] = web_price_repository
 
     def validate(self, entity: Book) -> None:
         """Valida la editorial y el género, y que el ISBN no se repita."""
@@ -281,11 +285,16 @@ class BookService(CrudService[Book]):
                 )
 
     def check_can_delete(self, entity_id: int) -> None:
-        """Impide eliminar un libro que tenga precios o stock."""
+        """Impide eliminar un libro con precios, precios web o stock."""
         for price in self.__prices.read_all():
             if price.book.id == entity_id:
                 raise ValueError(
                     "El libro tiene precios y no se puede eliminar."
+                )
+        for web_price in self.__web_prices.read_all():
+            if web_price.book.id == entity_id:
+                raise ValueError(
+                    "El libro tiene precios web y no se puede eliminar."
                 )
         if self.__stocks.read_by_book(entity_id) is not None:
             raise ValueError("El libro tiene stock y no se puede eliminar.")
@@ -448,6 +457,28 @@ class PriceService(CrudService[Price]):
                     + ["" if price is None else price for price in prices]
                 )
         return len(books)
+
+
+class WebPriceService(CrudService[WebPrice]):
+    """Operaciones para los datos extraídos de la web de Cúspide."""
+
+    def __init__(
+        self,
+        repository: IRepository[WebPrice],
+        book_repository: IRepository[Book],
+    ) -> None:
+        """Recibe los repositorios de precios web y de libros.
+
+        Args:
+            repository (IRepository[WebPrice]): Precios web.
+            book_repository (IRepository[Book]): Libros, para validar.
+        """
+        super().__init__(repository)
+        self.__books: IRepository[Book] = book_repository
+
+    def validate(self, entity: WebPrice) -> None:
+        """Valida que el libro del precio web esté registrado."""
+        _check_registered(self.__books, entity.book, "libro")
 
 
 class StockService:

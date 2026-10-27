@@ -18,6 +18,7 @@ from book_manager.entities.entities import (
     Price,
     Publisher,
     Stock,
+    WebPrice,
 )
 from book_manager.models.models import (
     Base,
@@ -29,6 +30,7 @@ from book_manager.models.models import (
     PriceModel,
     PublisherModel,
     StockModel,
+    WebPriceModel,
 )
 
 T = TypeVar("T", bound=BaseEntity)
@@ -511,6 +513,40 @@ class PriceRepository(DbRepository[Price]):
             _get_related(self.__books, row["book_id"], "libro"),
             _get_related(self.__currencies, row["currency_id"], "moneda"),
             row["amount"],
+        )
+
+
+class WebPriceRepository(DbRepository[WebPrice]):
+    """Persistencia de los datos extraídos de la web, con su libro."""
+
+    MODEL = WebPriceModel
+
+    def __init__(
+        self,
+        connection: DatabaseConnection,
+        book_repository: IRepository[Book],
+    ) -> None:
+        """Recibe el repositorio necesario para armar la relación.
+
+        Args:
+            connection (DatabaseConnection): Conexión a la base de datos.
+            book_repository (IRepository[Book]): Libros.
+        """
+        self.__books: IRepository[Book] = book_repository
+        super().__init__(connection)
+
+    def _from_row(self, row: dict[str, Any]) -> WebPrice:
+        """Construye un WebPrice desde una fila de la tabla."""
+        return WebPrice(
+            row["id"],
+            _get_related(self.__books, row["book_id"], "libro"),
+            row["price"],
+            row["price_usd"],
+            row["image_url"],
+            row["payment_methods"],
+            row["description"],
+            row["url"],
+            row["extracted_at"],
         )
 
 
