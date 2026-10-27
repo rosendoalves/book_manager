@@ -4,6 +4,8 @@ import csv
 import datetime
 import functools
 import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Generic, Optional, TypeVar
 
@@ -221,6 +223,15 @@ class AuditedService:
         if self.__auditor is not None:
             self.__auditor.record(action, details)
 
+    def reload_auditor(self) -> None:
+        """Vuelve a leer las auditorías guardadas, si hay auditor.
+
+        Se usa cuando otro proceso también escribió auditorías, para que
+        los próximos registros no repitan identificadores.
+        """
+        if self.__auditor is not None:
+            self.__auditor.reload()
+
     def begin_audit(self) -> bool:
         """Marca el inicio de una operación auditada.
 
@@ -247,6 +258,10 @@ class CrudService(AuditedService, Generic[T]):
         """
         super().__init__()
         self.__repository: IRepository[T] = repository
+
+    def reload(self) -> None:
+        """Vuelve a leer los datos guardados de la entidad."""
+        self.__repository.reload()
 
     def next_id(self) -> int:
         """Devuelve el próximo ID libre para una nueva entidad."""
@@ -701,11 +716,18 @@ class WebPriceService(CrudService[WebPrice]):
     # Carpeta donde se guardan los reportes en Excel.
     REPORTS_DIR: Path = Path(__file__).resolve().parent.parent / "reportes"
 
+    # Carpeta desde la que se importa book_manager al lanzar el scraper.
+    SOURCE_DIR: Path = Path(__file__).resolve().parent.parent.parent
+
+    # Prefijo de la línea con la que el scraper informa su archivo de alertas.
+    ALERTS_MARKER: str = "ARCHIVO_ALERTAS="
+
     def __init__(
         self,
         repository: IRepository[WebPrice],
         book_repository: IRepository[Book],
         price_repository: IRepository[Price],
+        database_url: str = "",
     ) -> None:
         """Recibe los repositorios de precios web, libros y precios.
 
@@ -714,10 +736,14 @@ class WebPriceService(CrudService[WebPrice]):
             book_repository (IRepository[Book]): Libros, para validar.
             price_repository (IRepository[Price]): Precios internos, para
                 compararlos con los de la web.
+            database_url (str): URL de la base que debe usar el scraper al
+                ejecutarse en otro proceso. Si está vacía, usa la de su
+                configuración por defecto.
         """
         super().__init__(repository)
         self.__books: IRepository[Book] = book_repository
         self.__prices: IRepository[Price] = price_repository
+        self.__database_url: str = database_url
 
     def validate(self, entity: WebPrice) -> None:
         """Valida que el libro del precio web esté registrado."""
@@ -842,6 +868,54 @@ class WebPriceService(CrudService[WebPrice]):
                     ]
                 )
         return len(alerts)
+
+    @audited("Ejecutar", "scraping")
+    def run_scraper(self, threshold: float) -> Path:
+        """Ejecuta el scraper en un proceso aparte y relee los datos.
+
+        El reactor de Twisted solo puede iniciarse una vez por proceso;
+        por eso cada ejecución lanza un intérprete nuevo. Al terminar se
+        recargan los precios web y las auditorías que escribió ese proceso.
+
+        Args:
+            threshold (float): Porcentaje de diferencia que dispara una
+                alerta.
+
+        Returns:
+            Path: Ruta del archivo de alertas generado.
+
+        Raises:
+            ValueError: Si el porcentaje no es válido o el scraper falla.
+        """
+        self.validate_threshold(threshold)
+        environment = dict(os.environ)
+        environment["PYTHONIOENCODING"] = "utf-8"
+        environment["PYTHONPATH"] = os.pathsep.join(
+            filter(None, [str(self.SOURCE_DIR), environment.get("PYTHONPATH")])
+        )
+        if self.__database_url:
+            environment["DATABASE_URL"] = self.__database_url
+        try:
+            result = subprocess.run(
+                [sys.executable, "-m", "book_manager.scraper", str(threshold)],
+                cwd=self.SOURCE_DIR,
+                env=environment,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        finally:
+            self.reload()
+            self.reload_auditor()
+        if result.returncode != 0:
+            lines = (result.stderr or result.stdout).strip().splitlines()
+            reason = lines[-1] if lines else f"código {result.returncode}"
+            raise ValueError(f"El scraping falló: {reason}")
+        for line in reversed(result.stdout.splitlines()):
+            if line.startswith(self.ALERTS_MARKER):
+                return Path(line[len(self.ALERTS_MARKER):].strip())
+        raise ValueError("El scraping no informó el archivo de alertas.")
 
     @audited("Generar", "reporte")
     def export_report(self, folder: Optional[Path] = None) -> Path:

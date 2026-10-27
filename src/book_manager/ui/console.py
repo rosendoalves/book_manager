@@ -17,6 +17,7 @@ from book_manager.entities.entities import (
     Stock,
 )
 from book_manager.services.services import (
+    AuditService,
     BookService,
     CrudService,
     CurrencyService,
@@ -26,6 +27,7 @@ from book_manager.services.services import (
     PriceService,
     PublisherService,
     StockService,
+    WebPriceService,
 )
 
 T = TypeVar("T", bound=BaseEntity)
@@ -614,6 +616,84 @@ class DollarRateMenu(Menu):
         if rate is None:
             raise ValueError("No existe una cotización para ese tipo y fecha.")
         return rate
+
+
+class WebMenu(Menu):
+    """Menú de precios web: scraping, reporte e historial de auditoría."""
+
+    # Cantidad de auditorías que se muestran si el usuario no indica otra.
+    DEFAULT_HISTORY_SIZE: int = 20
+
+    def __init__(
+        self, web_price_service: WebPriceService, audit_service: AuditService
+    ) -> None:
+        """Recibe los servicios de precios web y de auditoría.
+
+        Args:
+            web_price_service (WebPriceService): Scraping y reporte.
+            audit_service (AuditService): Historial de auditoría.
+        """
+        super().__init__("Precios web y auditoría")
+        self.__web_prices: WebPriceService = web_price_service
+        self.__audits: AuditService = audit_service
+
+    def options(self) -> list[str]:
+        """Devuelve las operaciones de scraping, reporte e historial."""
+        return [
+            "Ejecutar scraping",
+            "Generar reporte",
+            "Ver historial de auditoría",
+        ]
+
+    def handle(self, option: int) -> None:
+        """Ejecuta la operación elegida."""
+        match option:
+            case 1:
+                self.__run_scraping()
+            case 2:
+                path = self.__web_prices.export_report()
+                print(f"Reporte generado en {path}.")
+            case 3:
+                self.__show_history()
+
+    def __run_scraping(self) -> None:
+        """Pide el porcentaje de diferencia y ejecuta el scraping."""
+        threshold = ask_decimal("Diferencia de precio para alertar (%): ")
+        self.__web_prices.validate_threshold(threshold)
+        before = len(self.__web_prices.read_all())
+        print("Ejecutando el scraping, puede tardar unos minutos...")
+        alerts_path = self.__web_prices.run_scraper(threshold)
+        saved = len(self.__web_prices.read_all()) - before
+        print(f"Se guardaron {saved} precios web.")
+        print(f"Archivo de alertas: {alerts_path}")
+
+    def __show_history(self) -> None:
+        """Muestra las auditorías, de la más reciente a la más antigua."""
+        text = ask_text(
+            f"Cantidad de registros (Enter para "
+            f"{self.DEFAULT_HISTORY_SIZE}, 0 para todos): ",
+            allow_empty=True,
+        )
+        try:
+            limit = int(text) if text else self.DEFAULT_HISTORY_SIZE
+        except ValueError:
+            raise ValueError("Ingresá un número entero válido.")
+        if limit < 0:
+            raise ValueError("La cantidad no puede ser negativa.")
+        audits = sorted(
+            self.__audits.read_all(),
+            key=lambda audit: (audit.date, audit.id),
+            reverse=True,
+        )
+        if limit:
+            audits = audits[:limit]
+        if not audits:
+            print("No hay registros.")
+        for audit in audits:
+            print(
+                f"{audit.date:%d/%m/%Y %H:%M:%S} | {audit.action} | "
+                f"{audit.details}"
+            )
 
 
 class Console:

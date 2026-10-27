@@ -30,7 +30,8 @@ def run_spider(
 
     Nota: el reactor de Twisted solo puede iniciarse una vez por proceso,
     por lo que esta función no puede llamarse dos veces en la misma
-    ejecución. Eso se resuelve al integrarla en el menú (Ejercicio 07).
+    ejecución. Por eso el menú la lanza en un proceso nuevo cada vez
+    (ver scraper/__main__.py).
 
     Args:
         books (list[Book]): Libros del catálogo que se buscan en la web.

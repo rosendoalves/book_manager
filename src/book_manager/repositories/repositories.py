@@ -99,6 +99,10 @@ class IRepository(abc.ABC, Generic[T]):
             bool: True si la entidad fue eliminada, False si no se encontró.
         """
 
+    @abc.abstractmethod
+    def reload(self) -> None:
+        """Vuelve a leer los datos guardados para ver cambios externos."""
+
 
 class IStockRepository(abc.ABC):
     """Interfaz para repositorios del tipo Stock."""
@@ -361,9 +365,27 @@ class DbRepository(IRepository[T]):
         """
         self.__table: DbTable = DbTable(connection, self.MODEL)
         self.__entities: dict[int, T] = {}
+        self.reload()
+
+    def reload(self) -> None:
+        """Vuelve a leer la tabla y actualiza los datos en memoria.
+
+        Sirve para ver lo que escribió otro proceso (por ejemplo, el
+        scraper). Si un registro ya estaba cargado se conserva el mismo
+        objeto, actualizado con los datos nuevos, para no romper las
+        referencias que otras entidades tengan hacia él. Los registros que
+        ya no están en la tabla se descartan.
+        """
+        current: dict[int, T] = {}
         for row in self.__table.read():
             entity = self._from_row(row)
-            self.__entities[entity.id] = entity
+            known = self.__entities.get(entity.id)
+            if known is None:
+                current[entity.id] = entity
+            else:
+                known.update_from(entity)
+                current[entity.id] = known
+        self.__entities = current
 
     @abc.abstractmethod
     def _from_row(self, row: dict[str, Any]) -> T:

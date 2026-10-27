@@ -1,7 +1,7 @@
 """Punto de entrada de Book Manager."""
 
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from sqlalchemy import func, select
 
@@ -31,6 +31,7 @@ from book_manager.services.services import (
     PriceService,
     PublisherService,
     StockService,
+    WebPriceService,
 )
 from book_manager.ui.console import (
     BookMenu,
@@ -42,6 +43,7 @@ from book_manager.ui.console import (
     PriceMenu,
     PublisherMenu,
     StockMenu,
+    WebMenu,
 )
 
 
@@ -58,32 +60,19 @@ def _is_empty(connection: DatabaseConnection) -> bool:
         return session.scalar(select(func.count(GenreModel.id))) == 0
 
 
-def main(
-    import_default_data: bool = True,
-    data_dir: Optional[Path] = None,
-    database_url: str = "",
-) -> None:
-    """Inicializa la persistencia y ejecuta la interfaz de consola.
+def build_services(connection: DatabaseConnection) -> dict[str, Any]:
+    """Crea los repositorios y servicios de la aplicación, ya conectados.
+
+    Es el único lugar donde se define el orden de construcción; lo usan
+    tanto el menú como el proceso del scraper.
 
     Args:
-        import_default_data (bool): Si es True y la base está vacía, la
-            carga con los datos de los CSV de precarga. Nunca reemplaza
-            datos que ya estén en la base.
-        data_dir (Optional[Path]): Directorio de los CSV de precarga. Por
-            defecto usa migrations/csv dentro del paquete.
-        database_url (str): URL de la base de datos. Si está vacía se usa
-            el archivo SQLite por defecto.
+        connection (DatabaseConnection): Conexión a la base de datos.
+
+    Returns:
+        dict[str, Any]: Los servicios por nombre: genre, publisher,
+            currency, type, book, price, stock, rate, web_price y audit.
     """
-    if data_dir is None:
-        data_dir = Path(__file__).resolve().parent / "migrations" / "csv"
-    data_dir = Path(data_dir)
-
-    connection = DatabaseConnection(database_url)
-    create_tables(connection.engine)
-    if import_default_data and _is_empty(connection):
-        load_initial_data(data_dir)
-        migrate_data(str(data_dir), str(DEFAULT_SQL_DIR), connection)
-
     # Los repositorios se crean en orden: cada uno necesita los repositorios
     # de las entidades que referencia para reconstruir las relaciones.
     genre_repository = GenreRepository(connection)
@@ -120,6 +109,12 @@ def main(
     )
     stock_service = StockService(stock_repository, book_repository)
     rate_service = DollarRateService(rate_repository, type_repository)
+    web_price_service = WebPriceService(
+        web_price_repository,
+        book_repository,
+        price_repository,
+        connection.url,
+    )
     audit_service = AuditService(audit_repository)
 
     # Cada operación de estos servicios queda registrada en la auditoría.
@@ -132,8 +127,59 @@ def main(
         price_service,
         stock_service,
         rate_service,
+        web_price_service,
     ):
         service.set_auditor(audit_service)
+
+    return {
+        "genre": genre_service,
+        "publisher": publisher_service,
+        "currency": currency_service,
+        "type": type_service,
+        "book": book_service,
+        "price": price_service,
+        "stock": stock_service,
+        "rate": rate_service,
+        "web_price": web_price_service,
+        "audit": audit_service,
+    }
+
+
+def main(
+    import_default_data: bool = True,
+    data_dir: Optional[Path] = None,
+    database_url: str = "",
+) -> None:
+    """Inicializa la persistencia y ejecuta la interfaz de consola.
+
+    Args:
+        import_default_data (bool): Si es True y la base está vacía, la
+            carga con los datos de los CSV de precarga. Nunca reemplaza
+            datos que ya estén en la base.
+        data_dir (Optional[Path]): Directorio de los CSV de precarga. Por
+            defecto usa migrations/csv dentro del paquete.
+        database_url (str): URL de la base de datos. Si está vacía se usa
+            el archivo SQLite por defecto.
+    """
+    if data_dir is None:
+        data_dir = Path(__file__).resolve().parent / "migrations" / "csv"
+    data_dir = Path(data_dir)
+
+    connection = DatabaseConnection(database_url)
+    create_tables(connection.engine)
+    if import_default_data and _is_empty(connection):
+        load_initial_data(data_dir)
+        migrate_data(str(data_dir), str(DEFAULT_SQL_DIR), connection)
+
+    services = build_services(connection)
+    genre_service = services["genre"]
+    publisher_service = services["publisher"]
+    currency_service = services["currency"]
+    type_service = services["type"]
+    book_service = services["book"]
+    price_service = services["price"]
+    stock_service = services["stock"]
+    rate_service = services["rate"]
 
     console = Console(
         [
@@ -151,6 +197,7 @@ def main(
             ),
             StockMenu(stock_service, book_service),
             DollarRateMenu(rate_service, type_service),
+            WebMenu(services["web_price"], services["audit"]),
         ]
     )
     console.run()

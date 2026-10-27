@@ -2,6 +2,12 @@
 
 # Sprint 3
 
+## [Ejercicio 7]
+- Se agrega el menú "Precios web y auditoría" con las opciones Ejecutar scraping, Generar reporte y Ver historial de auditoría.
+- Cada scraping se ejecuta en un proceso aparte (python -m book_manager.scraper), así se puede repetir en la misma sesión.
+- El armado de repositorios y servicios pasa a build_services en main.py.
+- Se actualiza el README en español con el proyecto completo.
+
 ## [Ejercicio 6]
 - Se agrega el decorador audited, que registra cada operación de los servicios (altas, modificaciones, bajas, movimientos de stock, descarga de cotizaciones y exportaciones), incluso las que fallan.
 - Se agrega la entidad Audit con su modelo (tabla audits), repositorio y servicio; guarda acción, fecha y detalles.
