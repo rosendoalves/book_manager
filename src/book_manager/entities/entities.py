@@ -718,6 +718,82 @@ class WebPrice(BaseEntity):
         )
 
 
+class Audit(BaseEntity):
+    """Registro de una operación realizada en el sistema."""
+
+    def __init__(
+        self,
+        id_: int,
+        action: str,
+        date: datetime.datetime,
+        details: str = "",
+    ) -> None:
+        """Crea un registro de auditoría.
+
+        Args:
+            id_ (int): Identificador del registro.
+            action (str): Acción realizada (por ejemplo, "Crear libro").
+            date (datetime.datetime): Fecha y hora de la operación.
+            details (str): Detalle de la operación, opcional.
+        """
+        super().__init__(id_)
+        self.action = action
+        self.date = date
+        self.details = details
+
+    @property
+    def action(self) -> str:
+        """Acción realizada en el sistema."""
+        return self.__action
+
+    @action.setter
+    def action(self, value: str) -> None:
+        """Valida y asigna la acción."""
+        self.__action: str = _validate_text(value, "action")
+
+    @property
+    def date(self) -> datetime.datetime:
+        """Fecha y hora en que se realizó la operación."""
+        return self.__date
+
+    @date.setter
+    def date(self, value: datetime.datetime) -> None:
+        """Valida que la fecha sea un datetime."""
+        if not isinstance(value, datetime.datetime):
+            raise TypeError("La fecha debe ser un objeto datetime.")
+        self.__date: datetime.datetime = value
+
+    @property
+    def details(self) -> str:
+        """Detalle de la operación."""
+        return self.__details
+
+    @details.setter
+    def details(self, value: str) -> None:
+        """Asigna el detalle, que puede faltar."""
+        self.__details: str = _validate_optional_text(value)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Devuelve el registro de auditoría como diccionario."""
+        return {
+            "id": self.id,
+            "action": self.action,
+            "date": self.date,
+            "details": self.details,
+        }
+
+    def update_from(self, other: "Audit") -> None:
+        """Copia acción, fecha y detalle de otro registro."""
+        self.action = other.action
+        self.date = other.date
+        self.details = other.details
+
+    def __str__(self) -> str:
+        """Representación legible del registro de auditoría."""
+        text = f"[{self.id}] {self.date:%d/%m/%Y %H:%M:%S} - {self.action}"
+        return f"{text}: {self.details}" if self.details else text
+
+
 class Stock:
     """Cantidad disponible de un libro. Se identifica por el libro."""
 

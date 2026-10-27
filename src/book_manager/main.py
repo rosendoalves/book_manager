@@ -10,6 +10,7 @@ from book_manager.migrations.migrations import DEFAULT_SQL_DIR, migrate_data
 from book_manager.models.models import GenreModel, create_tables
 from book_manager.preload_data.preload_data import load_initial_data
 from book_manager.repositories.repositories import (
+    AuditRepository,
     BookRepository,
     CurrencyRepository,
     DollarRateRepository,
@@ -21,6 +22,7 @@ from book_manager.repositories.repositories import (
     WebPriceRepository,
 )
 from book_manager.services.services import (
+    AuditService,
     BookService,
     CurrencyService,
     DollarRateService,
@@ -97,6 +99,7 @@ def main(
     stock_repository = StockRepository(connection, book_repository)
     web_price_repository = WebPriceRepository(connection, book_repository)
     rate_repository = DollarRateRepository(connection, type_repository)
+    audit_repository = AuditRepository(connection)
 
     genre_service = GenreService(genre_repository, book_repository)
     publisher_service = PublisherService(
@@ -117,6 +120,20 @@ def main(
     )
     stock_service = StockService(stock_repository, book_repository)
     rate_service = DollarRateService(rate_repository, type_repository)
+    audit_service = AuditService(audit_repository)
+
+    # Cada operación de estos servicios queda registrada en la auditoría.
+    for service in (
+        genre_service,
+        publisher_service,
+        currency_service,
+        type_service,
+        book_service,
+        price_service,
+        stock_service,
+        rate_service,
+    ):
+        service.set_auditor(audit_service)
 
     console = Console(
         [

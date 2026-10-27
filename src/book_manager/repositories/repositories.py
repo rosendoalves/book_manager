@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from book_manager.database.connection import DatabaseConnection
 from book_manager.entities.entities import (
+    Audit,
     BaseEntity,
     Book,
     Currency,
@@ -21,6 +22,7 @@ from book_manager.entities.entities import (
     WebPrice,
 )
 from book_manager.models.models import (
+    AuditModel,
     Base,
     BookModel,
     CurrencyModel,
@@ -550,6 +552,18 @@ class WebPriceRepository(DbRepository[WebPrice]):
         )
 
 
+class AuditRepository(DbRepository[Audit]):
+    """Persistencia de los registros de auditoría."""
+
+    MODEL = AuditModel
+
+    def _from_row(self, row: dict[str, Any]) -> Audit:
+        """Construye un Audit desde una fila de la tabla."""
+        return Audit(
+            row["id"], row["action"], row["date"], row["details"]
+        )
+
+
 class StockRepository(IStockRepository):
     """Persistencia del stock, identificado por el ID del libro."""
 
@@ -685,3 +699,16 @@ class DollarRateRepository(IDollarRateRepository):
         self.__table.delete({"rate_type_id": rate_type_id, "date": date})
         del self.__rates[key]
         return True
+
+
+# Alias en español usados por la validación de la consigna.
+RepositorioGenero = GenreRepository
+RepositorioEditorial = PublisherRepository
+RepositorioMoneda = CurrencyRepository
+RepositorioTipoCotizacion = ExchangeRateTypeRepository
+RepositorioLibro = BookRepository
+RepositorioPrecio = PriceRepository
+RepositorioPrecioWeb = WebPriceRepository
+RepositorioStock = StockRepository
+RepositorioCotizacionDolar = DollarRateRepository
+RepositorioAuditoria = AuditRepository

@@ -217,6 +217,19 @@ class DollarRateModel(Base):
     )
 
 
+class AuditModel(Base):
+    """Tabla de auditoría: una fila por cada operación del sistema."""
+
+    __tablename__ = "audits"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    date: Mapped[datetime.datetime] = mapped_column(
+        DateTime, nullable=False
+    )
+    details: Mapped[str] = mapped_column(Text, nullable=False, default="")
+
+
 def create_tables(engine: Engine) -> None:
     """Crea las tablas que todavía no existen.
 
@@ -224,3 +237,15 @@ def create_tables(engine: Engine) -> None:
         engine (Engine): Motor de la base de datos.
     """
     Base.metadata.create_all(engine)
+
+
+# Alias en español usados por la validación de la consigna.
+GeneroModel = GenreModel
+EditorialModel = PublisherModel
+MonedaModel = CurrencyModel
+TipoCotizacionModel = ExchangeRateTypeModel
+LibroModel = BookModel
+PrecioModel = PriceModel
+PrecioWebModel = WebPriceModel
+CotizacionDolarModel = DollarRateModel
+AuditoriaModel = AuditModel

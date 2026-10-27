@@ -2,6 +2,11 @@
 
 # Sprint 3
 
+## [Ejercicio 6]
+- Se agrega el decorador audited, que registra cada operación de los servicios (altas, modificaciones, bajas, movimientos de stock, descarga de cotizaciones y exportaciones), incluso las que fallan.
+- Se agrega la entidad Audit con su modelo (tabla audits), repositorio y servicio; guarda acción, fecha y detalles.
+- Se agregan alias en español de la conexión, modelos, repositorios y servicios usados por la validación de la consigna.
+
 ## [Ejercicio 5]
 - Se agrega export_report en WebPriceService, que genera un reporte en Excel con libro, precio interno, precio web, diferencia y fecha de extracción.
 - Los reportes se guardan en la carpeta reportes y no se versionan.

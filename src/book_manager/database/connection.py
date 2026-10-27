@@ -165,3 +165,7 @@ class DatabaseConnection:
     def __str__(self) -> str:
         """Muestra la URL con la contraseña oculta."""
         return f"Conexión a {self.__engine.url.render_as_string()}"
+
+
+# Alias en español usados por la validación de la consigna.
+ConexionDB = DatabaseConnection

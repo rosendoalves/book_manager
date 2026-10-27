@@ -2,6 +2,7 @@
 
 import csv
 import datetime
+import functools
 import os
 from pathlib import Path
 from typing import Any, Generic, Optional, TypeVar
@@ -12,6 +13,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Font
 
 from book_manager.entities.entities import (
+    Audit,
     BaseEntity,
     Book,
     Currency,
@@ -50,7 +52,191 @@ def _check_registered(
         raise ValueError(f"No existe {name} con ID {entity.id}.")
 
 
-class CrudService(Generic[T]):
+def _shorten(text: str, limit: int = 80) -> str:
+    """Acorta un texto para que el detalle de auditoría sea breve.
+
+    Args:
+        text (str): Texto a acortar.
+        limit (int): Cantidad máxima de caracteres.
+
+    Returns:
+        str: El texto, con puntos suspensivos si fue necesario recortarlo.
+    """
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def _describe_call(
+    subject: str, function: Any, args: tuple, kwargs: dict, result: Any
+) -> str:
+    """Arma el detalle de auditoría de una operación exitosa.
+
+    Muestra la entidad recibida, los demás argumentos en la forma
+    nombre=valor y un resumen del resultado (cantidad, archivo, etc.).
+
+    Args:
+        subject (str): Nombre de lo que se opera (por ejemplo, "libro").
+        function (Any): Método auditado, para conocer los nombres de sus
+            parámetros.
+        args (tuple): Argumentos posicionales, sin incluir self.
+        kwargs (dict): Argumentos con nombre.
+        result (Any): Valor devuelto por el método.
+
+    Returns:
+        str: Detalle breve de la operación.
+    """
+    names = function.__code__.co_varnames[1: function.__code__.co_argcount]
+    values = dict(zip(names, args))
+    values.update(kwargs)
+    parts = []
+    entity_shown = False
+    for name, value in values.items():
+        if value is None:
+            continue
+        if isinstance(value, (BaseEntity, Stock)):
+            # En una edición el segundo objeto solo trae los datos nuevos.
+            if not entity_shown:
+                parts.append(_shorten(f"{subject} {value}"))
+                entity_shown = True
+        elif isinstance(value, list):
+            parts.append(f"{name}={len(value)} elementos")
+        else:
+            parts.append(f"{name}={_shorten(str(value), 60)}")
+    if isinstance(result, bool):
+        if not result:
+            parts.append("no se encontró el registro")
+    elif isinstance(result, int):
+        parts.append(f"resultado={result}")
+    elif isinstance(result, Path):
+        parts.append(f"archivo={result}")
+    elif isinstance(result, list):
+        parts.append(f"registros={len(result)}")
+    return ", ".join(parts)
+
+
+def audited(action: str, subject: str = "") -> Any:
+    """Crea un decorador que audita los métodos de un servicio.
+
+    Si el método termina bien, registra la acción con el detalle de lo
+    realizado; si falla, registra el error y lo vuelve a lanzar. Cuando un
+    método auditado llama a otro del mismo servicio, solo se registra la
+    operación externa.
+
+    Args:
+        action (str): Verbo de la acción (por ejemplo, "Crear").
+        subject (str): Sobre qué actúa. Si se omite, se usa ENTITY_NAME
+            del servicio.
+
+    Returns:
+        Any: El decorador a aplicar sobre el método.
+    """
+
+    def decorator(function: Any) -> Any:
+        """Envuelve el método para registrar su auditoría.
+
+        Args:
+            function (Any): Método del servicio a auditar.
+
+        Returns:
+            Any: El método envuelto.
+        """
+
+        @functools.wraps(function)
+        def wrapper(self: Any, *args: Any, **kwargs: Any) -> Any:
+            """Ejecuta el método y registra la operación.
+
+            Args:
+                self (Any): Servicio que ejecuta la operación.
+                *args (Any): Argumentos posicionales del método.
+                **kwargs (Any): Argumentos con nombre del método.
+
+            Returns:
+                Any: Lo que devuelve el método original.
+
+            Raises:
+                Exception: La del método original, luego de auditarla.
+            """
+            name = f"{action} {subject or self.ENTITY_NAME}"
+            outermost = self.begin_audit()
+            try:
+                result = function(self, *args, **kwargs)
+            except Exception as error:
+                if outermost:
+                    details = _describe_call(
+                        subject or self.ENTITY_NAME,
+                        function,
+                        args,
+                        kwargs,
+                        None,
+                    )
+                    self.record_audit(
+                        name, _shorten(f"Error: {error} ({details})", 300)
+                    )
+                raise
+            finally:
+                self.end_audit()
+            if outermost:
+                self.record_audit(
+                    name,
+                    _describe_call(
+                        subject or self.ENTITY_NAME,
+                        function,
+                        args,
+                        kwargs,
+                        result,
+                    ),
+                )
+            return result
+
+        return wrapper
+
+    return decorator
+
+
+class AuditedService:
+    """Base de los servicios cuyas operaciones se registran en auditoría."""
+
+    # Nombre de lo que opera el servicio, usado en la acción auditada.
+    ENTITY_NAME: str = "registro"
+
+    def __init__(self) -> None:
+        """Inicializa el servicio sin auditor ni operaciones en curso."""
+        self.__auditor: Optional["AuditService"] = None
+        self.__depth: int = 0
+
+    def set_auditor(self, auditor: "AuditService") -> None:
+        """Define el servicio donde se registran las auditorías.
+
+        Args:
+            auditor (AuditService): Servicio de auditoría.
+        """
+        self.__auditor = auditor
+
+    def record_audit(self, action: str, details: str) -> None:
+        """Registra una operación; no hace nada si no hay auditor.
+
+        Args:
+            action (str): Acción realizada.
+            details (str): Detalle de la operación.
+        """
+        if self.__auditor is not None:
+            self.__auditor.record(action, details)
+
+    def begin_audit(self) -> bool:
+        """Marca el inicio de una operación auditada.
+
+        Returns:
+            bool: True si es la operación más externa, la única que se
+                registra.
+        """
+        self.__depth += 1
+        return self.__depth == 1
+
+    def end_audit(self) -> None:
+        """Marca el fin de una operación auditada."""
+        self.__depth -= 1
+
+
+class CrudService(AuditedService, Generic[T]):
     """Coordina las operaciones CRUD de una entidad con su repositorio."""
 
     def __init__(self, repository: IRepository[T]) -> None:
@@ -59,6 +245,7 @@ class CrudService(Generic[T]):
         Args:
             repository (IRepository[T]): Repositorio de la entidad.
         """
+        super().__init__()
         self.__repository: IRepository[T] = repository
 
     def next_id(self) -> int:
@@ -81,6 +268,7 @@ class CrudService(Generic[T]):
             ValueError: Si la entidad no cumple una regla de negocio.
         """
 
+    @audited("Crear")
     def create(self, entity: T) -> T:
         """Valida y registra una entidad nueva."""
         self.validate(entity)
@@ -94,11 +282,13 @@ class CrudService(Generic[T]):
         """Devuelve todas las entidades registradas."""
         return self.__repository.read_all()
 
+    @audited("Actualizar")
     def update(self, entity: T) -> T:
         """Valida y guarda los cambios de una entidad existente."""
         self.validate(entity)
         return self.__repository.update(entity)
 
+    @audited("Actualizar")
     def edit(self, entity: T, changes: T) -> T:
         """Aplica los cambios sobre la entidad existente y los guarda.
 
@@ -118,6 +308,7 @@ class CrudService(Generic[T]):
         entity.update_from(changes)
         return self.update(entity)
 
+    @audited("Eliminar")
     def delete(self, entity_id: int) -> bool:
         """Elimina una entidad si ningún otro registro la usa."""
         self.check_can_delete(entity_id)
@@ -136,8 +327,38 @@ class CrudService(Generic[T]):
         """
 
 
+class AuditService(CrudService[Audit]):
+    """Registra y consulta las auditorías. No se audita a sí mismo."""
+
+    ENTITY_NAME: str = "auditoría"
+
+    def record(self, action: str, details: str) -> Audit:
+        """Registra una operación con la fecha y hora actuales.
+
+        Args:
+            action (str): Acción realizada.
+            details (str): Detalle de la operación.
+
+        Returns:
+            Audit: El registro de auditoría creado.
+        """
+        return self.create(
+            Audit(self.next_id(), action, datetime.datetime.now(), details)
+        )
+
+    def record_audit(self, action: str, details: str) -> None:
+        """No registra nada: auditar la auditoría sería recursivo.
+
+        Args:
+            action (str): Acción realizada.
+            details (str): Detalle de la operación.
+        """
+
+
 class GenreService(CrudService[Genre]):
     """Operaciones para géneros literarios."""
+
+    ENTITY_NAME: str = "género"
 
     def __init__(
         self,
@@ -165,6 +386,8 @@ class GenreService(CrudService[Genre]):
 class PublisherService(CrudService[Publisher]):
     """Operaciones para editoriales."""
 
+    ENTITY_NAME: str = "editorial"
+
     def __init__(
         self,
         repository: IRepository[Publisher],
@@ -190,6 +413,8 @@ class PublisherService(CrudService[Publisher]):
 
 class CurrencyService(CrudService[Currency]):
     """Operaciones para monedas."""
+
+    ENTITY_NAME: str = "moneda"
 
     def __init__(
         self,
@@ -225,6 +450,8 @@ class CurrencyService(CrudService[Currency]):
 class ExchangeRateTypeService(CrudService[ExchangeRateType]):
     """Operaciones para tipos de cotización."""
 
+    ENTITY_NAME: str = "tipo de cotización"
+
     def __init__(
         self,
         repository: IRepository[ExchangeRateType],
@@ -249,6 +476,8 @@ class ExchangeRateTypeService(CrudService[ExchangeRateType]):
 
 class BookService(CrudService[Book]):
     """Operaciones para libros, con ISBN único."""
+
+    ENTITY_NAME: str = "libro"
 
     def __init__(
         self,
@@ -304,6 +533,8 @@ class BookService(CrudService[Book]):
 
 class PriceService(CrudService[Price]):
     """Operaciones para precios, incluida la cotización en pesos."""
+
+    ENTITY_NAME: str = "precio"
 
     # Monedas entre las que se puede convertir con la cotización del dólar.
     DOLLAR_CODE: str = "USD"
@@ -435,6 +666,7 @@ class PriceService(CrudService[Price]):
             for book in self.__books.read_all()
         ]
 
+    @audited("Exportar", "precios")
     def export_csv(self, path: Path, rate: Optional[DollarRate]) -> int:
         """Exporta a CSV los precios de los libros, una columna por moneda.
 
@@ -463,6 +695,8 @@ class PriceService(CrudService[Price]):
 
 class WebPriceService(CrudService[WebPrice]):
     """Operaciones para los datos extraídos de la web de Cúspide."""
+
+    ENTITY_NAME: str = "precio web"
 
     # Carpeta donde se guardan los reportes en Excel.
     REPORTS_DIR: Path = Path(__file__).resolve().parent.parent / "reportes"
@@ -552,6 +786,7 @@ class WebPriceService(CrudService[WebPrice]):
                 alerts.append((web_price, internal, round(percent, 2)))
         return alerts
 
+    @audited("Generar", "alertas")
     def export_alerts(
         self, path: Path, web_prices: list[WebPrice], threshold: float
     ) -> int:
@@ -608,6 +843,7 @@ class WebPriceService(CrudService[WebPrice]):
                 )
         return len(alerts)
 
+    @audited("Generar", "reporte")
     def export_report(self, folder: Optional[Path] = None) -> Path:
         """Genera el reporte en Excel de precios internos y precios web.
 
@@ -672,8 +908,10 @@ class WebPriceService(CrudService[WebPrice]):
         return path
 
 
-class StockService:
+class StockService(AuditedService):
     """Coordina consultas, persistencia y movimientos de stock."""
+
+    ENTITY_NAME: str = "stock"
 
     def __init__(
         self,
@@ -686,9 +924,11 @@ class StockService:
             repository (IStockRepository): Repositorio de stock.
             book_repository (IRepository[Book]): Libros, para validar.
         """
+        super().__init__()
         self.__repository: IStockRepository = repository
         self.__books: IRepository[Book] = book_repository
 
+    @audited("Crear")
     def create(self, stock: Stock) -> Stock:
         """Valida que el libro exista y registra su stock inicial."""
         _check_registered(self.__books, stock.book, "libro")
@@ -702,6 +942,7 @@ class StockService:
         """Devuelve todo el stock registrado."""
         return self.__repository.read_all()
 
+    @audited("Corregir")
     def set_quantity(self, book_id: int, quantity: int) -> Stock:
         """Corrige la cantidad disponible de un libro.
 
@@ -716,10 +957,12 @@ class StockService:
         stock.quantity = quantity
         return self.__repository.update(stock)
 
+    @audited("Eliminar")
     def delete(self, book_id: int) -> bool:
         """Elimina el registro de stock de un libro."""
         return self.__repository.delete(book_id)
 
+    @audited("Agregar")
     def add_units(self, book_id: int, units: int) -> Stock:
         """Ingresa unidades y persiste el nuevo valor.
 
@@ -734,6 +977,7 @@ class StockService:
         stock.add_units(units)
         return self.__repository.update(stock)
 
+    @audited("Retirar")
     def remove_units(self, book_id: int, units: int) -> Stock:
         """Retira unidades disponibles y persiste el nuevo valor.
 
@@ -756,8 +1000,10 @@ class StockService:
         return stock
 
 
-class DollarRateService:
+class DollarRateService(AuditedService):
     """Coordina el CRUD y las consultas del histórico de cotizaciones."""
+
+    ENTITY_NAME: str = "cotización"
 
     # Hora argentina, para fechar las cotizaciones de la API.
     ARGENTINA_TZ: datetime.timezone = datetime.timezone(
@@ -776,9 +1022,11 @@ class DollarRateService:
             type_repository (IRepository[ExchangeRateType]): Tipos de
                 cotización, para validar.
         """
+        super().__init__()
         self.__repository: IDollarRateRepository = repository
         self.__types: IRepository[ExchangeRateType] = type_repository
 
+    @audited("Crear")
     def create(self, rate: DollarRate) -> DollarRate:
         """Valida que el tipo exista y registra una cotización nueva."""
         _check_registered(self.__types, rate.rate_type, "tipo de cotización")
@@ -803,6 +1051,7 @@ class DollarRateService:
         history = self.read_history_by_type(rate_type_id)
         return history[-1] if history else None
 
+    @audited("Actualizar")
     def update_values(
         self,
         rate_type_id: int,
@@ -827,10 +1076,12 @@ class DollarRateService:
         rate.update_values(buy, sell)
         return self.__repository.update(rate)
 
+    @audited("Eliminar")
     def delete(self, rate_type_id: int, date: datetime.date) -> bool:
         """Elimina una cotización por su clave compuesta."""
         return self.__repository.delete(rate_type_id, date)
 
+    @audited("Descargar", "cotizaciones")
     def fetch_rates(self) -> list[DollarRate]:
         """Descarga las cotizaciones de la API (API_URL en .env) y las guarda.
 
@@ -909,3 +1160,16 @@ class DollarRateService:
                 return rate_type
         next_id = max((rate_type.id for rate_type in types), default=0) + 1
         return self.__types.create(ExchangeRateType(next_id, name, url))
+
+
+# Alias en español usados por la validación de la consigna.
+ServicioGenero = GenreService
+ServicioEditorial = PublisherService
+ServicioMoneda = CurrencyService
+ServicioTipoCotizacion = ExchangeRateTypeService
+ServicioLibro = BookService
+ServicioPrecio = PriceService
+ServicioPrecioWeb = WebPriceService
+ServicioStock = StockService
+ServicioCotizacionDolar = DollarRateService
+ServicioAuditoria = AuditService
