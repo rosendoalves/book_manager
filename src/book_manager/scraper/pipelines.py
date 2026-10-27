@@ -86,7 +86,7 @@ class WebPricePipeline:
         spider: Any = self.crawler.spider
         service = spider.web_price_service
         try:
-            service.create(
+            web_price = service.create(
                 WebPrice(
                     service.next_id(),
                     spider.catalog[item["isbn"]],
@@ -103,4 +103,56 @@ class WebPricePipeline:
             raise DropItem(
                 f"No se pudo guardar el ISBN {item['isbn']}: {error}"
             ) from error
+        item["web_price_id"] = web_price.id
         return item
+
+
+class PriceAlertPipeline:
+    """Genera el CSV de alertas con los precios guardados en la corrida.
+
+    Cada item llega con el ID del WebPrice que guardó WebPricePipeline;
+    al cerrar el spider se leen esos registros del servicio y se comparan
+    con los precios internos.
+    """
+
+    def __init__(self, crawler: Crawler) -> None:
+        """Guarda el crawler y prepara la lista de IDs de la corrida.
+
+        Args:
+            crawler (Crawler): Crawler que ejecuta el spider.
+        """
+        self.crawler: Crawler = crawler
+        self.saved_ids: list[int] = []
+
+    @classmethod
+    def from_crawler(cls, crawler: Crawler) -> "PriceAlertPipeline":
+        """Crea el pipeline con el crawler de la corrida."""
+        return cls(crawler)
+
+    def process_item(self, item: BookItem) -> BookItem:
+        """Registra el ID del precio web guardado para este item.
+
+        Args:
+            item (BookItem): Item ya guardado por WebPricePipeline.
+
+        Returns:
+            BookItem: El mismo item, sin cambios.
+        """
+        self.saved_ids.append(item["web_price_id"])
+        return item
+
+    def close_spider(self) -> None:
+        """Escribe el archivo de alertas al terminar el rastreo."""
+        spider: Any = self.crawler.spider
+        service = spider.web_price_service
+        web_prices = [
+            service.read_by_id(web_price_id)
+            for web_price_id in self.saved_ids
+        ]
+        count = service.export_alerts(
+            spider.alerts_path, web_prices, spider.threshold
+        )
+        print(
+            f"Alertas de precio: {count}. "
+            f"Archivo generado en {spider.alerts_path}"
+        )

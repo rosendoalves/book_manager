@@ -3,6 +3,7 @@
 import json
 import re
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import quote_plus
 
@@ -32,18 +33,24 @@ class CuspideSpider(scrapy.Spider):
         self,
         books: list[Book],
         web_price_service: WebPriceService,
+        threshold: float,
+        alerts_path: Path,
         *args: Any,
         **kwargs: Any,
     ) -> None:
-        """Recibe los libros a buscar y el servicio donde se guardan.
+        """Recibe los libros a buscar, el servicio y los datos de alertas.
 
         Args:
             books (list[Book]): Libros del catálogo propio.
             web_price_service (WebPriceService): Servicio de precios web.
+            threshold (float): Porcentaje de diferencia que genera alerta.
+            alerts_path (Path): Archivo CSV donde se escriben las alertas.
         """
         super().__init__(*args, **kwargs)
         self.catalog: dict[str, Book] = {book.isbn: book for book in books}
         self.web_price_service: WebPriceService = web_price_service
+        self.threshold: float = threshold
+        self.alerts_path: Path = alerts_path
 
     async def start(self) -> AsyncIterator[Request]:
         """Genera una búsqueda por cada título del catálogo."""

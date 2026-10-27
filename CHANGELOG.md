@@ -2,6 +2,11 @@
 
 # Sprint 3
 
+## [Ejercicio 4]
+- Se compara el precio web con el precio interno en pesos y se genera una alerta cuando la diferencia supera el porcentaje indicado.
+- El porcentaje se recibe antes de cada ejecución del scraper en run_spider.
+- Cada ejecución genera un CSV de alertas en exports/price_alerts_<fecha>.csv mediante PriceAlertPipeline.
+
 ## [Ejercicio 3]
 - Se implementa CuspideSpider con Scrapy, que busca cada título del catálogo y toma los 10 primeros resultados.
 - Obtiene precio, url de la imagen, formas de pago y descripción detallada.

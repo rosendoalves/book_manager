@@ -466,19 +466,142 @@ class WebPriceService(CrudService[WebPrice]):
         self,
         repository: IRepository[WebPrice],
         book_repository: IRepository[Book],
+        price_repository: IRepository[Price],
     ) -> None:
-        """Recibe los repositorios de precios web y de libros.
+        """Recibe los repositorios de precios web, libros y precios.
 
         Args:
             repository (IRepository[WebPrice]): Precios web.
             book_repository (IRepository[Book]): Libros, para validar.
+            price_repository (IRepository[Price]): Precios internos, para
+                compararlos con los de la web.
         """
         super().__init__(repository)
         self.__books: IRepository[Book] = book_repository
+        self.__prices: IRepository[Price] = price_repository
 
     def validate(self, entity: WebPrice) -> None:
         """Valida que el libro del precio web esté registrado."""
         _check_registered(self.__books, entity.book, "libro")
+
+    @staticmethod
+    def validate_threshold(threshold: float) -> None:
+        """Valida el porcentaje de diferencia que dispara una alerta.
+
+        Args:
+            threshold (float): Porcentaje de diferencia ingresado.
+
+        Raises:
+            ValueError: Si no es un número mayor o igual a cero.
+        """
+        is_number = isinstance(threshold, (int, float))
+        if not is_number or isinstance(threshold, bool) or threshold < 0:
+            raise ValueError(
+                "La diferencia debe ser un número mayor o igual a 0."
+            )
+
+    def __internal_price(self, book_id: int) -> Optional[float]:
+        """Busca el precio interno en pesos de un libro.
+
+        Args:
+            book_id (int): ID del libro.
+
+        Returns:
+            Optional[float]: El precio en pesos, o None si no está cargado.
+        """
+        for price in self.__prices.read_all():
+            same_book = price.book.id == book_id
+            if same_book and price.currency.code == PriceService.PESO_CODE:
+                return price.amount
+        return None
+
+    def price_alerts(
+        self, web_prices: list[WebPrice], threshold: float
+    ) -> list[tuple[WebPrice, float, float]]:
+        """Compara los precios web con los internos en pesos.
+
+        Una alerta se genera cuando el precio web difiere del interno en
+        más del porcentaje indicado, ya sea más caro o más barato. Los
+        libros sin precio interno en pesos (o con precio 0) se omiten.
+
+        Args:
+            web_prices (list[WebPrice]): Precios web a comparar.
+            threshold (float): Porcentaje de diferencia que dispara la
+                alerta.
+
+        Returns:
+            list[tuple[WebPrice, float, float]]: Precio web, precio
+                interno y diferencia porcentual (con dos decimales).
+
+        Raises:
+            ValueError: Si el porcentaje no es válido.
+        """
+        self.validate_threshold(threshold)
+        alerts: list[tuple[WebPrice, float, float]] = []
+        for web_price in web_prices:
+            internal = self.__internal_price(web_price.book.id)
+            if not internal:
+                continue
+            percent = abs(web_price.price - internal) / internal * 100
+            if percent > threshold:
+                alerts.append((web_price, internal, round(percent, 2)))
+        return alerts
+
+    def export_alerts(
+        self, path: Path, web_prices: list[WebPrice], threshold: float
+    ) -> int:
+        """Genera el CSV de alertas de diferencia de precios.
+
+        El archivo se escribe siempre; si no hay alertas solo lleva el
+        encabezado. La diferencia es precio web menos precio interno.
+
+        Args:
+            path (Path): Ruta del CSV a generar.
+            web_prices (list[WebPrice]): Precios web a comparar.
+            threshold (float): Porcentaje de diferencia que dispara la
+                alerta.
+
+        Returns:
+            int: Cantidad de alertas generadas.
+
+        Raises:
+            ValueError: Si el porcentaje no es válido.
+        """
+        alerts = self.price_alerts(web_prices, threshold)
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8", newline="") as file:
+            writer = csv.writer(file, lineterminator="\n")
+            writer.writerow(
+                [
+                    "book_id",
+                    "isbn",
+                    "title",
+                    "internal_price",
+                    "web_price",
+                    "difference",
+                    "difference_percent",
+                    "url",
+                    "extracted_at",
+                ]
+            )
+            for web_price, internal, percent in alerts:
+                writer.writerow(
+                    [
+                        web_price.book.id,
+                        web_price.book.isbn,
+                        web_price.book.title,
+                        internal,
+                        web_price.price,
+                        round(web_price.price - internal, 2),
+                        percent,
+                        web_price.url,
+                        web_price.extracted_at.isoformat(
+                            timespec="seconds"
+                        ),
+                    ]
+                )
+        return len(alerts)
 
 
 class StockService:

@@ -14,3 +14,5 @@ class BookItem(scrapy.Item):
     payment_methods = scrapy.Field()
     description = scrapy.Field()
     url = scrapy.Field()
+    # Lo completa WebPricePipeline con el ID del WebPrice guardado.
+    web_price_id = scrapy.Field()

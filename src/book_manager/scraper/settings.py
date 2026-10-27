@@ -12,10 +12,12 @@ USER_AGENT = (
     "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
 
-# Primero se filtra lo que no es del catálogo y después se guarda.
+# Primero se filtra lo que no es del catálogo, después se guarda y al
+# final se generan las alertas con lo guardado.
 ITEM_PIPELINES = {
     "book_manager.scraper.pipelines.CatalogFilterPipeline": 100,
     "book_manager.scraper.pipelines.WebPricePipeline": 200,
+    "book_manager.scraper.pipelines.PriceAlertPipeline": 300,
 }
 
 LOG_LEVEL = "WARNING"
