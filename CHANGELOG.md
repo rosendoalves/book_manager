@@ -1,5 +1,25 @@
 # Changelog
 
+# Sprint 4
+
+## [Ejercicio 1]
+- Se agrega src/scrapy.cfg y SPIDER_MODULES, así el scraper se lanza con scrapy crawl cuspide -a threshold=10.
+- CuspideSpider arma sus propios servicios cuando no se los inyectan y acepta threshold y database_url como argumentos.
+
+## [Ejercicio 2]
+- load_from_sql recorre TABLE_ORDER y busca el archivo de cada tabla, con FileNotFoundError si falta alguno.
+- main carga la base vacía desde los archivos sql y solo los regenera desde los CSV si no existen.
+
+## [Ejercicio 3]
+- Se corrige USER_AGENT: identifica al bot con el nombre del proyecto en lugar de simular un navegador.
+
+## [Ejercicio 4]
+- Se corrige la comparación de precios: los libros con precio solo en dólares se convierten con la última cotización oficial.
+- Se agrega DollarRateService.latest_official y WebPriceService la recibe desde build_services.
+
+## [Ejercicio 6]
+- Se corrige audited: si falla el guardado de la auditoría solo se muestra un aviso, sin tapar el error original ni fallar una operación ya realizada.
+
 # Sprint 3
 
 ## [Ejercicio 7]

@@ -131,9 +131,11 @@ def load_from_sql(
 ) -> None:
     """Carga los datos en la base ejecutando los archivos sql.
 
-    Recrea las tablas y ejecuta los archivos de la carpeta en el orden de
-    su numeración, dentro de una transacción: si una sentencia falla no se
-    carga ninguna.
+    Recrea las tablas y ejecuta el archivo de cada tabla en el orden de
+    TABLE_ORDER (no el del nombre de archivo), dentro de una transacción:
+    si una sentencia falla no se carga ninguna. Los archivos se buscan
+    como "<número>_<tabla>.sql" y se verifican todos antes de tocar la
+    base.
 
     Args:
         sql_dir (str): Carpeta con los archivos sql generados por
@@ -142,11 +144,17 @@ def load_from_sql(
             defecto, la de DatabaseConnection().
 
     Raises:
-        FileNotFoundError: Si la carpeta no tiene archivos sql.
+        FileNotFoundError: Si falta el archivo sql de alguna tabla.
     """
-    sql_files = sorted(Path(sql_dir).glob("*.sql"))
-    if not sql_files:
-        raise FileNotFoundError(f"No hay archivos sql en {sql_dir}.")
+    sql_files: list[Path] = []
+    for table_name in TABLE_ORDER:
+        found = sorted(Path(sql_dir).glob(f"*_{table_name}.sql"))
+        if not found:
+            raise FileNotFoundError(
+                f"Falta el archivo sql de la tabla '{table_name}' en "
+                f"{sql_dir}."
+            )
+        sql_files.append(found[0])
     database = connection or DatabaseConnection()
 
     Base.metadata.drop_all(database.engine)

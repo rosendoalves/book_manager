@@ -1,19 +1,25 @@
 """Spider que obtiene los datos de los libros del sitio de Cúspide."""
 
+import datetime
 import json
 import re
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Optional, Union
 from urllib.parse import quote_plus
 
 import scrapy
 from scrapy.http import Request, Response
 
+from book_manager.database.connection import DatabaseConnection
 from book_manager.entities.entities import Book
 from book_manager.scraper.items import BookItem
 from book_manager.scraper.loaders import BookLoader
 from book_manager.services.services import WebPriceService
+
+# Carpeta por defecto de los CSV de alertas y porcentaje por defecto.
+DEFAULT_ALERTS_DIR = Path(__file__).resolve().parent.parent.parent / "exports"
+DEFAULT_THRESHOLD = 10.0
 
 
 class CuspideSpider(scrapy.Spider):
@@ -31,26 +37,72 @@ class CuspideSpider(scrapy.Spider):
 
     def __init__(
         self,
-        books: list[Book],
-        web_price_service: WebPriceService,
-        threshold: float,
-        alerts_path: Path,
+        books: Optional[list[Book]] = None,
+        web_price_service: Optional[WebPriceService] = None,
+        threshold: Union[float, str] = DEFAULT_THRESHOLD,
+        alerts_path: Optional[Path] = None,
+        database_url: str = "",
         *args: Any,
         **kwargs: Any,
     ) -> None:
-        """Recibe los libros a buscar, el servicio y los datos de alertas.
+        """Recibe los datos de la corrida o los arma por su cuenta.
+
+        Desde run_spider se inyectan los libros, el servicio y los datos
+        de alertas. Con "scrapy crawl cuspide -a threshold=10" no se
+        inyecta nada: el spider se conecta a la base (database_url, o la
+        configuración por defecto), arma los servicios y toma los libros
+        del catálogo. Los argumentos de -a llegan como texto.
 
         Args:
-            books (list[Book]): Libros del catálogo propio.
-            web_price_service (WebPriceService): Servicio de precios web.
-            threshold (float): Porcentaje de diferencia que genera alerta.
-            alerts_path (Path): Archivo CSV donde se escriben las alertas.
+            books (Optional[list[Book]]): Libros del catálogo propio.
+            web_price_service (Optional[WebPriceService]): Servicio de
+                precios web.
+            threshold (Union[float, str]): Porcentaje de diferencia que
+                genera alerta; puede venir como texto.
+            alerts_path (Optional[Path]): Archivo CSV de alertas. Por
+                defecto, uno con fecha en la carpeta exports.
+            database_url (str): URL de la base de datos, solo si el spider
+                arma sus propios servicios.
+
+        Raises:
+            ValueError: Si el porcentaje no es válido.
         """
         super().__init__(*args, **kwargs)
-        self.catalog: dict[str, Book] = {book.isbn: book for book in books}
+        self.connection: Optional[DatabaseConnection] = None
+        if web_price_service is None:
+            # Se importa acá porque main importa los servicios y la UI.
+            from book_manager.main import build_services
+
+            self.connection = DatabaseConnection(database_url)
+            services = build_services(self.connection)
+            web_price_service = services["web_price"]
+            books = services["book"].read_all()
+        if isinstance(threshold, str):
+            try:
+                threshold = float(threshold.replace(",", "."))
+            except ValueError:
+                raise ValueError(
+                    f"El porcentaje '{threshold}' no es un número."
+                )
+        WebPriceService.validate_threshold(threshold)
+        if alerts_path is None:
+            stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            alerts_path = DEFAULT_ALERTS_DIR / f"price_alerts_{stamp}.csv"
+        self.catalog: dict[str, Book] = {
+            book.isbn: book for book in books or []
+        }
         self.web_price_service: WebPriceService = web_price_service
         self.threshold: float = threshold
-        self.alerts_path: Path = alerts_path
+        self.alerts_path: Path = Path(alerts_path)
+
+    def closed(self, reason: str) -> None:
+        """Cierra la conexión a la base si el spider la abrió él mismo.
+
+        Args:
+            reason (str): Motivo del cierre informado por Scrapy.
+        """
+        if self.connection is not None:
+            self.connection.close()
 
     async def start(self) -> AsyncIterator[Request]:
         """Genera una búsqueda por cada título del catálogo."""

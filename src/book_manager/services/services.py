@@ -115,11 +115,30 @@ def _describe_call(
     return ", ".join(parts)
 
 
+def _safe_record(service: Any, action: str, detail: str) -> None:
+    """Registra una auditoría sin que su falla afecte a la operación.
+
+    Si guardar la auditoría falla, solo se muestra un aviso: la operación
+    ya se realizó (o ya falló por su propio motivo) y ese resultado no
+    debe cambiar ni quedar tapado por el error de la auditoría.
+
+    Args:
+        service (Any): Servicio auditado.
+        action (str): Acción a registrar.
+        detail (str): Detalle de lo realizado.
+    """
+    try:
+        service.record_audit(action, detail)
+    except Exception as error:
+        print(f"Aviso: no se pudo registrar la auditoría: {error}")
+
+
 def audited(action: str, subject: str = "") -> Any:
     """Crea un decorador que audita los métodos de un servicio.
 
     Si el método termina bien, registra la acción con el detalle de lo
-    realizado; si falla, registra el error y lo vuelve a lanzar. Cuando un
+    realizado; si falla, registra el error y lo vuelve a lanzar. Si el
+    guardado de la auditoría falla solo se muestra un aviso. Cuando un
     método auditado llama a otro del mismo servicio, solo se registra la
     operación externa.
 
@@ -170,14 +189,17 @@ def audited(action: str, subject: str = "") -> Any:
                         kwargs,
                         None,
                     )
-                    self.record_audit(
-                        name, _shorten(f"Error: {error} ({details})", 300)
+                    _safe_record(
+                        self,
+                        name,
+                        _shorten(f"Error: {error} ({details})", 300),
                     )
                 raise
             finally:
                 self.end_audit()
             if outermost:
-                self.record_audit(
+                _safe_record(
+                    self,
                     name,
                     _describe_call(
                         subject or self.ENTITY_NAME,
@@ -728,6 +750,7 @@ class WebPriceService(CrudService[WebPrice]):
         book_repository: IRepository[Book],
         price_repository: IRepository[Price],
         database_url: str = "",
+        rate_service: Optional["DollarRateService"] = None,
     ) -> None:
         """Recibe los repositorios de precios web, libros y precios.
 
@@ -739,11 +762,15 @@ class WebPriceService(CrudService[WebPrice]):
             database_url (str): URL de la base que debe usar el scraper al
                 ejecutarse en otro proceso. Si está vacía, usa la de su
                 configuración por defecto.
+            rate_service (Optional[DollarRateService]): Cotizaciones del
+                dólar, para convertir los precios internos en dólares. Si
+                no se indica, esos libros no se comparan.
         """
         super().__init__(repository)
         self.__books: IRepository[Book] = book_repository
         self.__prices: IRepository[Price] = price_repository
         self.__database_url: str = database_url
+        self.__rates: Optional["DollarRateService"] = rate_service
 
     def validate(self, entity: WebPrice) -> None:
         """Valida que el libro del precio web esté registrado."""
@@ -765,29 +792,46 @@ class WebPriceService(CrudService[WebPrice]):
                 "La diferencia debe ser un número mayor o igual a 0."
             )
 
-    def __internal_price(self, book_id: int) -> Optional[float]:
-        """Busca el precio interno en pesos de un libro.
+    def __internal_price(
+        self, book_id: int, rate: Optional[DollarRate]
+    ) -> Optional[float]:
+        """Busca el precio interno de un libro, expresado en pesos.
+
+        Si el libro tiene precio en pesos se usa ese; si solo lo tiene en
+        dólares, se convierte con el valor de venta de la cotización.
 
         Args:
             book_id (int): ID del libro.
+            rate (Optional[DollarRate]): Cotización oficial para convertir
+                los precios en dólares.
 
         Returns:
-            Optional[float]: El precio en pesos, o None si no está cargado.
+            Optional[float]: El precio en pesos, o None si no está cargado
+                o no hay cotización para convertirlo.
         """
+        dollars: Optional[float] = None
         for price in self.__prices.read_all():
-            same_book = price.book.id == book_id
-            if same_book and price.currency.code == PriceService.PESO_CODE:
+            if price.book.id != book_id:
+                continue
+            if price.currency.code == PriceService.PESO_CODE:
                 return price.amount
-        return None
+            if price.currency.code == PriceService.DOLLAR_CODE:
+                dollars = price.amount
+        if dollars is None or rate is None:
+            return None
+        return round(dollars * rate.sell, 2)
 
     def price_alerts(
         self, web_prices: list[WebPrice], threshold: float
     ) -> list[tuple[WebPrice, float, float]]:
-        """Compara los precios web con los internos en pesos.
+        """Compara los precios web con los internos, expresados en pesos.
 
         Una alerta se genera cuando el precio web difiere del interno en
         más del porcentaje indicado, ya sea más caro o más barato. Los
-        libros sin precio interno en pesos (o con precio 0) se omiten.
+        libros con precio interno solo en dólares se convierten con la
+        última cotización oficial (valor de venta, como en la cotización
+        de precios). Se omiten los libros sin precio interno, con precio
+        0, o en dólares cuando no hay cotización oficial disponible.
 
         Args:
             web_prices (list[WebPrice]): Precios web a comparar.
@@ -796,15 +840,17 @@ class WebPriceService(CrudService[WebPrice]):
 
         Returns:
             list[tuple[WebPrice, float, float]]: Precio web, precio
-                interno y diferencia porcentual (con dos decimales).
+                interno en pesos y diferencia porcentual (con dos
+                decimales).
 
         Raises:
             ValueError: Si el porcentaje no es válido.
         """
         self.validate_threshold(threshold)
+        rate = self.__rates.latest_official() if self.__rates else None
         alerts: list[tuple[WebPrice, float, float]] = []
         for web_price in web_prices:
-            internal = self.__internal_price(web_price.book.id)
+            internal = self.__internal_price(web_price.book.id, rate)
             if not internal:
                 continue
             percent = abs(web_price.price - internal) / internal * 100
@@ -819,7 +865,9 @@ class WebPriceService(CrudService[WebPrice]):
         """Genera el CSV de alertas de diferencia de precios.
 
         El archivo se escribe siempre; si no hay alertas solo lleva el
-        encabezado. La diferencia es precio web menos precio interno.
+        encabezado. La diferencia es precio web menos precio interno, y el
+        precio interno va siempre en pesos (convertido si estaba en
+        dólares).
 
         Args:
             path (Path): Ruta del CSV a generar.
@@ -1124,6 +1172,24 @@ class DollarRateService(AuditedService):
         """Devuelve la cotización más reciente de un tipo, si existe."""
         history = self.read_history_by_type(rate_type_id)
         return history[-1] if history else None
+
+    def latest_official(self) -> Optional[DollarRate]:
+        """Devuelve la cotización oficial más reciente.
+
+        Se consideran los tipos cuyo nombre empieza con "Oficial" y se
+        elige la cotización de fecha más reciente entre ellos.
+
+        Returns:
+            Optional[DollarRate]: La cotización, o None si no hay
+                ninguna de un tipo oficial.
+        """
+        latest = [
+            self.read_latest_by_type(rate_type.id)
+            for rate_type in self.__types.read_all()
+            if rate_type.name.startswith("Oficial")
+        ]
+        found = [rate for rate in latest if rate is not None]
+        return max(found, key=lambda rate: rate.date) if found else None
 
     @audited("Actualizar")
     def update_values(

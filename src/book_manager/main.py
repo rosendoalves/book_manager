@@ -6,7 +6,11 @@ from typing import Any, Optional
 from sqlalchemy import func, select
 
 from book_manager.database.connection import DatabaseConnection
-from book_manager.migrations.migrations import DEFAULT_SQL_DIR, migrate_data
+from book_manager.migrations.migrations import (
+    DEFAULT_SQL_DIR,
+    load_from_sql,
+    migrate_data,
+)
 from book_manager.models.models import GenreModel, create_tables
 from book_manager.preload_data.preload_data import load_initial_data
 from book_manager.repositories.repositories import (
@@ -58,6 +62,28 @@ def _is_empty(connection: DatabaseConnection) -> bool:
     """
     with connection.transaction() as session:
         return session.scalar(select(func.count(GenreModel.id))) == 0
+
+
+def _load_default_data(
+    connection: DatabaseConnection, data_dir: Path, sql_dir: Path
+) -> None:
+    """Carga los datos de precarga en la base ejecutando los archivos sql.
+
+    Si faltan los archivos sql, primero se regeneran: se escriben los CSV
+    de precarga y se migran a sql. Después se cargan siempre desde sql.
+
+    Args:
+        connection (DatabaseConnection): Conexión a la base de datos.
+        data_dir (Path): Carpeta de los CSV de precarga.
+        sql_dir (Path): Carpeta de los archivos sql.
+    """
+    try:
+        load_from_sql(str(sql_dir), connection)
+    except FileNotFoundError:
+        print("No se encontraron los archivos sql; se regeneran.")
+        load_initial_data(data_dir)
+        migrate_data(str(data_dir), str(sql_dir), connection)
+        load_from_sql(str(sql_dir), connection)
 
 
 def build_services(connection: DatabaseConnection) -> dict[str, Any]:
@@ -114,6 +140,7 @@ def build_services(connection: DatabaseConnection) -> dict[str, Any]:
         book_repository,
         price_repository,
         connection.url,
+        rate_service,
     )
     audit_service = AuditService(audit_repository)
 
@@ -149,27 +176,31 @@ def main(
     import_default_data: bool = True,
     data_dir: Optional[Path] = None,
     database_url: str = "",
+    sql_dir: Optional[Path] = None,
 ) -> None:
     """Inicializa la persistencia y ejecuta la interfaz de consola.
 
     Args:
         import_default_data (bool): Si es True y la base está vacía, la
-            carga con los datos de los CSV de precarga. Nunca reemplaza
-            datos que ya estén en la base.
-        data_dir (Optional[Path]): Directorio de los CSV de precarga. Por
-            defecto usa migrations/csv dentro del paquete.
+            carga ejecutando los archivos sql de precarga. Nunca
+            reemplaza datos que ya estén en la base.
+        data_dir (Optional[Path]): Directorio de los CSV de precarga, que
+            solo se usan para regenerar los sql si faltan. Por defecto
+            usa migrations/csv dentro del paquete.
         database_url (str): URL de la base de datos. Si está vacía se usa
             el archivo SQLite por defecto.
+        sql_dir (Optional[Path]): Directorio de los archivos sql. Por
+            defecto usa migrations/sql dentro del paquete.
     """
     if data_dir is None:
         data_dir = Path(__file__).resolve().parent / "migrations" / "csv"
     data_dir = Path(data_dir)
+    sql_dir = Path(sql_dir) if sql_dir else DEFAULT_SQL_DIR
 
     connection = DatabaseConnection(database_url)
     create_tables(connection.engine)
     if import_default_data and _is_empty(connection):
-        load_initial_data(data_dir)
-        migrate_data(str(data_dir), str(DEFAULT_SQL_DIR), connection)
+        _load_default_data(connection, data_dir, sql_dir)
 
     services = build_services(connection)
     genre_service = services["genre"]

@@ -8,11 +8,13 @@ from scrapy.crawler import CrawlerProcess
 from scrapy.settings import Settings
 
 from book_manager.entities.entities import Book
-from book_manager.scraper.spiders.cuspide import CuspideSpider
+from book_manager.scraper.spiders.cuspide import (
+    DEFAULT_ALERTS_DIR,
+    CuspideSpider,
+)
 from book_manager.services.services import WebPriceService
 
 SETTINGS_MODULE = "book_manager.scraper.settings"
-DEFAULT_ALERTS_DIR = Path(__file__).resolve().parent.parent / "exports"
 
 
 def run_spider(

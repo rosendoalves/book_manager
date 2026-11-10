@@ -97,7 +97,7 @@ cd src
 python -m book_manager.migrations.migrations
 ```
 
-`load_from_sql(sql_dir)` hace el camino inverso: recrea las tablas y ejecuta los archivos `.sql` en el orden de su numeración, dentro de una transacción.
+`load_from_sql(sql_dir)` hace el camino inverso: recrea las tablas y ejecuta el archivo `.sql` de cada tabla siguiendo el orden de `TABLE_ORDER` (no el del nombre de archivo), dentro de una transacción. Si falta el archivo de alguna tabla, lanza `FileNotFoundError` con el nombre de la tabla antes de tocar la base. `main` usa esta función para cargar una base vacía; si los `.sql` no existen, los regenera desde los CSV de precarga y luego los carga.
 
 ### API del dólar
 
@@ -116,17 +116,26 @@ La opción **Cotizaciones del dólar → Obtener cotizaciones por API** llama a 
 
 1. `CatalogFilterPipeline` descarta los productos cuyo ISBN no está en el catálogo, los que no tienen precio y los repetidos.
 2. `WebPricePipeline` guarda cada libro como un `WebPrice` con su fecha de extracción.
-3. `PriceAlertPipeline` compara el precio web con el precio interno en pesos y, al terminar, genera el CSV de alertas.
+3. `PriceAlertPipeline` compara el precio web con el precio interno en pesos (convertido si estaba en dólares) y, al terminar, genera el CSV de alertas.
 
 El scraper respeta el `robots.txt` del sitio y espera un segundo entre pedidos. Cada ejecución corre en un proceso aparte (`python -m book_manager.scraper`), porque el reactor de Twisted que usa Scrapy solo puede iniciarse una vez por proceso; así se puede ejecutar varias veces desde el mismo menú.
 
+El scraper es un proyecto Scrapy completo (`src/scrapy.cfg`), por lo que también se puede lanzar directamente con el comando de Scrapy. En ese caso el spider se conecta a la base por su cuenta (con `-a database_url=...` se indica otra, y con `-a threshold=...` el porcentaje, 10 por defecto):
+
+```bash
+cd src
+scrapy crawl cuspide -a threshold=10
+```
+
+El `USER_AGENT` identifica al bot con el nombre del proyecto (`book_manager (+https://github.com/rosendoalves/book_manager)`) en lugar de hacerse pasar por un navegador.
+
 ### Alertas de precio
 
-Antes de cada ejecución el usuario ingresa un porcentaje. Se genera una alerta por cada libro cuyo precio web difiere del interno en más de ese porcentaje, más caro o más barato. Cada ejecución deja su archivo en `src/book_manager/exports/price_alerts_<fecha_hora>.csv` con libro, ISBN, precio interno, precio web, diferencia en pesos y en porcentaje, URL y fecha de extracción. El archivo se genera aunque no haya alertas.
+Antes de cada ejecución el usuario ingresa un porcentaje. Se genera una alerta por cada libro cuyo precio web difiere del interno en más de ese porcentaje, más caro o más barato. El precio interno se toma en pesos; si el libro solo tiene precio en dólares, se convierte con el valor de venta de la última cotización oficial (tipos cuyo nombre empieza con "Oficial"). Si no hay cotización oficial, esos libros se omiten. Cada ejecución deja su archivo en `src/book_manager/exports/price_alerts_<fecha_hora>.csv` con libro, ISBN, precio interno, precio web, diferencia en pesos y en porcentaje, URL y fecha de extracción. El archivo se genera aunque no haya alertas.
 
 ## Auditoría
 
-El decorador `audited` registra en la tabla `audits` cada operación de los servicios: altas, modificaciones y bajas de todas las entidades, movimientos de stock, descarga de cotizaciones, scraping, exportaciones, alertas y reportes. Cada registro guarda la acción (por ejemplo, "Crear libro"), la fecha y los detalles. Si la operación falla, también se registra, con el error en los detalles. Las consultas no se auditan.
+El decorador `audited` registra en la tabla `audits` cada operación de los servicios: altas, modificaciones y bajas de todas las entidades, movimientos de stock, descarga de cotizaciones, scraping, exportaciones, alertas y reportes. Cada registro guarda la acción (por ejemplo, "Crear libro"), la fecha y los detalles. Si la operación falla, también se registra, con el error en los detalles. Las consultas no se auditan. Si no se puede guardar la auditoría, solo se muestra un aviso: la operación no se informa como fallida ni se tapa su error original.
 
 ## Reportes
 
@@ -182,7 +191,7 @@ from book_manager.main import main
 main(import_default_data=False)
 ```
 
-La `DATABASE_URL` del `.env` apunta a Supabase, donde los datos ya están cargados. Con `import_default_data=True` (valor por defecto), `main` carga los CSV de precarga solo cuando la base está vacía; nunca reemplaza datos existentes. Para cargar una base vacía desde los archivos `.sql` se puede usar `load_from_sql(str(DEFAULT_SQL_DIR))` de `book_manager.migrations.migrations`.
+La `DATABASE_URL` del `.env` apunta a Supabase, donde los datos ya están cargados. Con `import_default_data=True` (valor por defecto), `main` carga los datos de precarga solo cuando la base está vacía, ejecutando los archivos `.sql` de `src/book_manager/migrations/sql` con `load_from_sql`; nunca reemplaza datos existentes. Si esos archivos faltan, se regeneran desde los CSV de `migrations/csv`.
 
 ## Datos de precarga
 
